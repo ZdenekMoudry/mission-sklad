@@ -1460,178 +1460,332 @@ function TabExporty({filaments,transactions,stockMap,avgPriceMap,products}) {
 }
 
 
+
 /* ══════════════════════════════════════════════════════════════════════════════
-   TAB: IMPORT
+   CLEAR DB BUTTON
 ══════════════════════════════════════════════════════════════════════════════ */
 function ClearDBButton({clearDB, toast}) {
-  const [open, setOpen]       = useState(false);
-  const [sel, setSel]         = useState({filaments:false,transactions:false,products:false,config:false});
+  const [open,     setOpen]     = useState(false);
+  const [sel,      setSel]      = useState({transactions:false,filaments:false,products:false,config:false});
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo,   setDateTo]   = useState("");
   const [clearing, setClearing] = useState(false);
   const toggle = k => setSel(p=>({...p,[k]:!p[k]}));
-  const anySelected = Object.values(sel).some(Boolean);
-  const useDate = dateFrom || dateTo;
+  const any = Object.values(sel).some(Boolean);
 
   if (!open) return <Btn small color={T.red} onClick={()=>setOpen(true)}>🗑 Vymazať dáta</Btn>;
-
   return (
-    <div style={{background:"#fff",border:"1.5px solid #fca5a5",borderRadius:10,padding:18,minWidth:360}}>
+    <div style={{background:"#fff",border:"1.5px solid #fca5a5",borderRadius:10,padding:18,minWidth:340}}>
       <div style={{fontWeight:700,color:T.red,fontSize:14,marginBottom:12}}>🗑 Vymazať dáta z databázy</div>
-
-      <div style={{fontSize:11,fontWeight:700,color:T.muted,letterSpacing:.5,textTransform:"uppercase",marginBottom:8}}>Čo vymazať:</div>
+      <Label>ČO VYMAZAŤ:</Label>
       {[
-        {k:"transactions", label:"📋 Príjemky, výdajky, história"},
-        {k:"filaments",    label:"🧵 Filamenty (zoznam)"},
-        {k:"products",     label:"📦 Výrobky (šablóny)"},
-        {k:"config",       label:"⚙ Nastavenia (dodávatelia, typy)"},
+        {k:"transactions",label:"📋 Príjemky, výdajky, história"},
+        {k:"filaments",   label:"🧵 Filamenty (zoznam)"},
+        {k:"products",    label:"📦 Výrobky (šablóny)"},
+        {k:"config",      label:"⚙ Nastavenia (dodávatelia, typy)"},
       ].map(({k,label})=>(
-        <label key={k} style={{display:"flex",alignItems:"center",gap:8,marginBottom:7,cursor:"pointer",fontSize:13,color:T.text}}>
+        <label key={k} style={{display:"flex",alignItems:"center",gap:8,marginBottom:7,cursor:"pointer",fontSize:13}}>
           <input type="checkbox" checked={sel[k]} onChange={()=>toggle(k)} style={{width:15,height:15,accentColor:T.red}}/>
           {label}
         </label>
       ))}
-
-      <div style={{borderTop:`1px solid ${T.border}`,marginTop:14,paddingTop:14}}>
-        <div style={{fontSize:11,fontWeight:700,color:T.muted,letterSpacing:.5,textTransform:"uppercase",marginBottom:8}}>
-          Voliteľne — vymazať len za obdobie:
-        </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+      <div style={{borderTop:`1px solid ${T.border}`,marginTop:12,paddingTop:12}}>
+        <Label>VOLITEĽNE — LEN ZA OBDOBIE:</Label>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:8}}>
           <div>
-            <div style={{fontSize:11,color:T.muted,marginBottom:4}}>Od dátumu</div>
+            <div style={{fontSize:11,color:T.muted,marginBottom:3}}>Od dátumu</div>
             <input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}
               style={{width:"100%",padding:"7px 10px",border:`1.5px solid ${T.border}`,borderRadius:6,fontSize:13,fontFamily:"'Inter',sans-serif"}}/>
           </div>
           <div>
-            <div style={{fontSize:11,color:T.muted,marginBottom:4}}>Do dátumu</div>
+            <div style={{fontSize:11,color:T.muted,marginBottom:3}}>Do dátumu</div>
             <input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}
               style={{width:"100%",padding:"7px 10px",border:`1.5px solid ${T.border}`,borderRadius:6,fontSize:13,fontFamily:"'Inter',sans-serif"}}/>
           </div>
         </div>
-        {useDate && (
-          <div style={{fontSize:11,color:T.amber,marginTop:6}}>
-            ⚠ Dátumový filter platí len pre príjemky/výdajky (transakcie majú dátum).
-          </div>
-        )}
       </div>
-
-      <div style={{display:"flex",gap:8,marginTop:14}}>
-        <Btn small color={T.red} disabled={!anySelected||clearing} onClick={async()=>{
-          const what = Object.entries(sel).filter(([,v])=>v).map(([k])=>k).join(", ");
-          const dateInfo = useDate ? ` za obdobie ${dateFrom||"—"} → ${dateTo||"—"}` : " (všetky záznamy)";
-          if(!window.confirm(`Naozaj vymazať: ${what}${dateInfo}?
-
-Táto akcia sa NEDÁ vrátiť!`)) return;
+      <div style={{display:"flex",gap:8,marginTop:12}}>
+        <Btn small color={T.red} disabled={!any||clearing} onClick={async()=>{
+          if(!window.confirm("Naozaj vymazať vybraté dáta? Nedá sa vrátiť!")) return;
           setClearing(true);
-          try {
-            await clearDB(sel, dateFrom||null, dateTo||null);
-            toast("Vymazané! Stránka sa obnoví...");
-          } catch(e){ toast("Chyba: "+e.message,"err"); setClearing(false); }
-        }}>{clearing?"⏳ Mažem a obnova...":"🗑 Vymazať vybraté"}</Btn>
+          try { await clearDB(sel, dateFrom||null, dateTo||null); toast("Vymazané! Stránka sa obnoví..."); }
+          catch(ex){ toast("Chyba: "+ex.message,"err"); setClearing(false); }
+        }}>{clearing?"⏳ Mažem...":"🗑 Vymazať vybraté"}</Btn>
         <Ghost small onClick={()=>setOpen(false)}>Zrušiť</Ghost>
       </div>
     </div>
   );
 }
 
+/* ══════════════════════════════════════════════════════════════════════════════
+   TAB: IMPORT
+══════════════════════════════════════════════════════════════════════════════ */
 function TabImport({filaments, addFilament, addTransaction, clearDB, toast}) {
-  const [importing, setImporting] = useState(null);
-  const [done, setDone] = useState({alza:false, bambu:false});
+  const [importType, setImportType] = useState("all");
+  const [preview,    setPreview]    = useState(null);
+  const [errors,     setErrors]     = useState([]);
+  const [importing,  setImporting]  = useState(false);
+  const [done,       setDone]       = useState(false);
 
-  const ALZA_DATA  = [{"name": "PET-G Deep Black", "filType": "PETG", "manufacturer": "Alza", "colorName": "Deep Black", "color": "#888888", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 19.63, "totalPrice": 58.89, "supplier": "Alza", "note": "Import Alza"}, {"name": "PETG Biely", "filType": "PETG", "manufacturer": "Alza", "colorName": "Biely", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 14.37, "totalPrice": 14.37, "supplier": "Alza", "note": "Import Alza"}, {"name": "PETG Čierny", "filType": "PETG", "manufacturer": "Alza", "colorName": "Čierny", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 14.42, "totalPrice": 14.42, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Beige", "filType": "PLA", "manufacturer": "Alza", "colorName": "Beige", "color": "#888888", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 10.72, "totalPrice": 21.44, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Čierna", "filType": "PLA", "manufacturer": "Alza", "colorName": "Čierna", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 16.54, "totalPrice": 16.54, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Čierny", "filType": "PLA", "manufacturer": "Alza", "colorName": "Čierny", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 11.16, "totalPrice": 11.16, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Golden Line", "filType": "PLA", "manufacturer": "Alza", "colorName": "Golden Line", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 18.76, "totalPrice": 18.76, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Hnedá", "filType": "PLA", "manufacturer": "Alza", "colorName": "Hnedá", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 18.79, "totalPrice": 18.79, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Red", "filType": "PLA", "manufacturer": "Alza", "colorName": "Red", "color": "#888888", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 11.42, "totalPrice": 22.84, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Ružová", "filType": "PLA", "manufacturer": "Alza", "colorName": "Ružová", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 17.5, "totalPrice": 17.5, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Sivá", "filType": "PLA", "manufacturer": "Alza", "colorName": "Sivá", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 18.35, "totalPrice": 18.35, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA WOOD CORK", "filType": "PLA", "manufacturer": "Alza", "colorName": "WOOD CORK", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 28.9, "totalPrice": 28.9, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Matte Yellow (123C)", "filType": "PLA", "manufacturer": "Alza", "colorName": "Yellow (123C)", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 11.94, "totalPrice": 11.94, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Plus Yellow", "filType": "PLA", "manufacturer": "Alza", "colorName": "Yellow", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 11.9, "totalPrice": 11.9, "supplier": "Alza", "note": "Import Alza"}, {"name": "PLA Silk Tri Color Red-Green-Blue", "filType": "PLA", "manufacturer": "Alza", "colorName": "Red-Green-Blue", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 16.39, "totalPrice": 16.39, "supplier": "Alza", "note": "Import Alza"}, {"name": "rPETG Porcelain White", "filType": "PETG", "manufacturer": "Alza", "colorName": "Porcelain White", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.59, "totalPrice": 21.59, "supplier": "Alza", "note": "Import Alza"}, {"name": "Silk PLA Aluminium Silver", "filType": "PLA", "manufacturer": "Alza", "colorName": "Aluminium Silver", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 20.69, "totalPrice": 20.69, "supplier": "Alza", "note": "Import Alza"}, {"name": "eTPU-95A Transparent Blue", "filType": "TPU", "manufacturer": "Alza", "colorName": "Transparent Blue", "color": "#888888", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 22.61, "totalPrice": 22.61, "supplier": "Alza", "note": "Import Alza"}];
-  const BAMBU_DATA = [{"name": "PLA Basic Dark Gray (10105)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Dark Gray (10105)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 10.05, "totalPrice": 30.15, "supplier": "Bambulab", "serialNum": "A00-D3-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Blue Grey (10602)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Blue Grey (10602)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 10.05, "totalPrice": 30.15, "supplier": "Bambulab", "serialNum": "A00-B1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Mistletoe Green (10502)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Mistletoe Green (10502)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 10.27, "totalPrice": 20.54, "supplier": "Bambulab", "serialNum": "A00-G2-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Matte Matte Charcoal (11101)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Charcoal (11101)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 4, "pricePerUnit": 10.13, "totalPrice": 40.52, "supplier": "Bambulab", "serialNum": "A01-K1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Latte Brown (11800)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Latte Brown (11800)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 9.59, "totalPrice": 28.77, "supplier": "Bambulab", "serialNum": "A01-N1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Dark Red (11202)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Dark Red (11202)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 9.08, "totalPrice": 18.16, "supplier": "Bambulab", "serialNum": "A01-R4-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Scarlet Red (11200)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Scarlet Red (11200)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 9.08, "totalPrice": 18.16, "supplier": "Bambulab", "serialNum": "A01-R1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Turquoise (10605)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Turquoise (10605)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 8.32, "totalPrice": 8.32, "supplier": "Bambulab", "serialNum": "A00-B5-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Mistletoe Green (10502)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Mistletoe Green (10502)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 8.32, "totalPrice": 8.32, "supplier": "Bambulab", "serialNum": "A00-G2-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Silk Plus Gold (10401)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Gold (10401)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 8.32, "totalPrice": 8.32, "supplier": "Bambulab", "serialNum": "A00-Y4-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Silk Plus Candy Red (13205)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Candy Red (13205)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 16.34, "totalPrice": 32.68, "supplier": "Bambulab", "serialNum": "A06-R0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Silk Plus Blue (13604)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Blue (13604)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 10.84, "totalPrice": 10.84, "supplier": "Bambulab", "serialNum": "A06-B1-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Silk Plus Candy Green (13506)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Candy Green (13506)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 10.84, "totalPrice": 10.84, "supplier": "Bambulab", "serialNum": "A06-G0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Silk Plus Rose Gold (13206)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Rose Gold (13206)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 10.84, "totalPrice": 10.84, "supplier": "Bambulab", "serialNum": "A06-R1-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Matte Matte Caramel (11803)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Caramel (11803)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 8.99, "totalPrice": 17.98, "supplier": "Bambulab", "serialNum": "A01-N3-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Terracotta (11203)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Terracotta (11203)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 8.32, "totalPrice": 8.32, "supplier": "Bambulab", "serialNum": "A01-R2-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Apple Green (11502)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Apple Green (11502)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 8.32, "totalPrice": 8.32, "supplier": "Bambulab", "serialNum": "A01-G0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Sky Blue (11603)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Sky Blue (11603)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 8.32, "totalPrice": 8.32, "supplier": "Bambulab", "serialNum": "A01-B0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Jade White (10100)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Jade White (10100)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 5, "pricePerUnit": 9.92, "totalPrice": 49.6, "supplier": "Bambulab", "serialNum": "A00-W1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Jade White (10100)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Jade White (10100)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 10, "pricePerUnit": 8.32, "totalPrice": 83.2, "supplier": "Bambulab", "serialNum": "A00-W1-1.75-10000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Jade White (10100)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Jade White (10100)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 11, "pricePerUnit": 11.91, "totalPrice": 131.01, "supplier": "Bambulab", "serialNum": "A00-W1-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Black (10101)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Black (10101)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 5, "pricePerUnit": 9.92, "totalPrice": 49.6, "supplier": "Bambulab", "serialNum": "A00-K0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Black (10101)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Black (10101)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 10, "pricePerUnit": 8.32, "totalPrice": 83.2, "supplier": "Bambulab", "serialNum": "A00-K0-1.75-10000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Black (10101)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Black (10101)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 11, "pricePerUnit": 11.91, "totalPrice": 131.01, "supplier": "Bambulab", "serialNum": "A00-K0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Silver (10102)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Silver (10102)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 10.32, "totalPrice": 10.32, "supplier": "Bambulab", "serialNum": "A00-D1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Purple (10700)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Purple (10700)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 10.32, "totalPrice": 10.32, "supplier": "Bambulab", "serialNum": "A00-P5-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Translucent Ice Blue (13610)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Ice Blue (13610)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 23.52, "totalPrice": 23.52, "supplier": "Bambulab", "serialNum": "A17-B0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Translucent Light Jade (13510)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Light Jade (13510)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 23.52, "totalPrice": 23.52, "supplier": "Bambulab", "serialNum": "A17-G0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Yellow (10400)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Yellow (10400)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 15.1, "totalPrice": 30.2, "supplier": "Bambulab", "serialNum": "A00-Y0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Marine Blue (11600)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Marine Blue (11600)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 4, "pricePerUnit": 15.05, "totalPrice": 60.2, "supplier": "Bambulab", "serialNum": "A01-B3-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Matte Matte Marine Blue (11600)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Marine Blue (11600)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 9.66, "totalPrice": 9.66, "supplier": "Bambulab", "serialNum": "A01-B3-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Silk Plus Titan Gray (13108)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Titan Gray (13108)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 15.44, "totalPrice": 15.44, "supplier": "Bambulab", "serialNum": "A06-D0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Ash Gray (11102)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Ash Gray (11102)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 10.67, "totalPrice": 32.01, "supplier": "Bambulab", "serialNum": "A01-D3-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Mandarin Orange (11300)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Mandarin Orange (11300)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 11.17, "totalPrice": 22.34, "supplier": "Bambulab", "serialNum": "A01-A2-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Cyan (10603)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Cyan (10603)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 15.7, "totalPrice": 47.1, "supplier": "Bambulab", "serialNum": "A00-B8-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Cyan (10603)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Cyan (10603)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 9.66, "totalPrice": 9.66, "supplier": "Bambulab", "serialNum": "A00-B8-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Gray (10103)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Gray (10103)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 12.63, "totalPrice": 25.26, "supplier": "Bambulab", "serialNum": "A00-D0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Gray (10103)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Gray (10103)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 12.92, "totalPrice": 38.76, "supplier": "Bambulab", "serialNum": "A00-D0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Cocoa Brown (10802)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Cocoa Brown (10802)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 12.63, "totalPrice": 25.26, "supplier": "Bambulab", "serialNum": "A00-N1-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Cocoa Brown (10802)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Cocoa Brown (10802)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 13.38, "totalPrice": 26.76, "supplier": "Bambulab", "serialNum": "A00-N1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Bambu Green (10501)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Bambu Green (10501)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 10.67, "totalPrice": 32.01, "supplier": "Bambulab", "serialNum": "A00-G6-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Bambu Green (10501)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Bambu Green (10501)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.84, "totalPrice": 21.84, "supplier": "Bambulab", "serialNum": "A00-G6-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Sunflower Yellow (10402)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Sunflower Yellow (10402)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 15.7, "totalPrice": 47.1, "supplier": "Bambulab", "serialNum": "A00-Y2-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Red (10200)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Red (10200)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 15.7, "totalPrice": 47.1, "supplier": "Bambulab", "serialNum": "A00-R0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Red (10200)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Red (10200)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 13.84, "totalPrice": 41.52, "supplier": "Bambulab", "serialNum": "A00-R0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Silk Plus Pink (13207)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Pink (13207)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.84, "totalPrice": 21.84, "supplier": "Bambulab", "serialNum": "A06-R2-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Silk Plus Gold (13405)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Gold (13405)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.84, "totalPrice": 21.84, "supplier": "Bambulab", "serialNum": "A06-Y1-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Silk Plus Baby Blue (13603)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Baby Blue (13603)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.84, "totalPrice": 21.84, "supplier": "Bambulab", "serialNum": "A06-B0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Silk Plus Mint (13507)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Mint (13507)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.84, "totalPrice": 21.84, "supplier": "Bambulab", "serialNum": "A06-G1-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Pumpkin Orange (10301)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Pumpkin Orange (10301)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.84, "totalPrice": 21.84, "supplier": "Bambulab", "serialNum": "A00-A1-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Pumpkin Orange (10301)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Pumpkin Orange (10301)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 10.62, "totalPrice": 10.62, "supplier": "Bambulab", "serialNum": "A00-A1-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Blue (10601)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Blue (10601)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 21.84, "totalPrice": 21.84, "supplier": "Bambulab", "serialNum": "A00-B9-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Basic Blue (10601)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Blue (10601)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 12.0, "totalPrice": 24.0, "supplier": "Bambulab", "serialNum": "A00-B9-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Orange (10300)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Orange (10300)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 9.66, "totalPrice": 28.98, "supplier": "Bambulab", "serialNum": "A00-A0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Dark Green (11501)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Dark Green (11501)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 9.66, "totalPrice": 9.66, "supplier": "Bambulab", "serialNum": "A01-G7-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Brown (10800)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Brown (10800)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 3, "pricePerUnit": 9.66, "totalPrice": 28.98, "supplier": "Bambulab", "serialNum": "A00-N0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Indigo Purple (10701)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Indigo Purple (10701)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 10.62, "totalPrice": 10.62, "supplier": "Bambulab", "serialNum": "A00-P2-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Magenta (10202)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Magenta (10202)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 10.14, "totalPrice": 20.28, "supplier": "Bambulab", "serialNum": "A00-P6-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Beige (10201)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Beige (10201)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 11.31, "totalPrice": 22.62, "supplier": "Bambulab", "serialNum": "A00-P0-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Ivory White (11100)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Ivory White (11100)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 10.14, "totalPrice": 20.28, "supplier": "Bambulab", "serialNum": "A01-W2-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Cobalt Blue (10604)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Cobalt Blue (10604)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 9.66, "totalPrice": 9.66, "supplier": "Bambulab", "serialNum": "A00-B3-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Matte Matte Desert Tan (11401)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Matte Desert Tan (11401)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 14.76, "totalPrice": 14.76, "supplier": "Bambulab", "serialNum": "A01-Y3-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Basic Light Gray (10104)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Light Gray (10104)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 14.76, "totalPrice": 14.76, "supplier": "Bambulab", "serialNum": "A00-D2-1.75-1000-SPLFREE", "note": "Import Bambulab · Refill"}, {"name": "PLA Glow Glow Green (15500)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "Glow Green (15500)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 1, "pricePerUnit": 23.52, "totalPrice": 23.52, "supplier": "Bambulab", "serialNum": "A12-G0-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}, {"name": "PLA Marble White Marble (13103)", "filType": "PLA", "manufacturer": "Bambulab", "colorName": "White Marble (13103)", "color": "#3b82f6", "unit": "ks", "minStock": null, "qty": 2, "pricePerUnit": 23.52, "totalPrice": 47.04, "supplier": "Bambulab", "serialNum": "A07-D4-1.75-1000-SPL", "note": "Import Bambulab · Filament with spool"}];
-
-  const doImport = async (dataset, source) => {
-    setImporting(source);
-    try {
-      for (const d of dataset) {
-        const filRef = await addFilament({
-          name: d.name, filType: d.filType, manufacturer: d.manufacturer,
-          colorName: d.colorName, color: d.color, unit: d.unit, minStock: d.minStock||null
-        });
-        if (d.qty > 0 && filRef && filRef.id) {
-          await addTransaction({
-            date: new Date().toISOString(), type: "prijem",
-            filamentId: filRef.id, qty: d.qty,
-            pricePerUnit: d.pricePerUnit||0, totalPrice: d.totalPrice||0,
-            supplier: d.supplier||"", serialNum: d.serialNum||"",
-            note: d.note||"", invoiceNum: ""
-          });
-        }
-      }
-      setDone(p => ({...p, [source]: true}));
-      toast(`Import ${source === 'alza' ? 'Alza' : 'Bambulab'} hotový — ${dataset.length} filamentov pridaných.`);
-    } catch(e) {
-      toast("Chyba: " + e.message, "err");
-    }
-    setImporting(null);
+  const COLS = {
+    filamenty: [
+      {col:"nazov",        req:true,  desc:"Názov filamentu (napr. PLA Basic Black)"},
+      {col:"filType",      req:true,  desc:"Druh: PLA, PETG, TPU, ASA, ABS, NYLON"},
+      {col:"manufacturer", req:false, desc:"Výrobca: Bambulab, Alza, Prusament..."},
+      {col:"colorName",    req:false, desc:"Názov farby (napr. Cosmic Grey)"},
+      {col:"color",        req:false, desc:"HEX kód farby (napr. #3b82f6)"},
+      {col:"unit",         req:true,  desc:"Jednotka: g, kg, m, ks"},
+      {col:"minStock",     req:false, desc:"Min. stav zásob pre upozornenie (číslo)"},
+    ],
+    prijemky: [
+      {col:"filament",     req:true,  desc:"Presný názov filamentu (musí existovať v systéme)"},
+      {col:"qty",          req:true,  desc:"Množstvo v jednotkách filamentu"},
+      {col:"pricePerUnit", req:true,  desc:"Cena za jednotku v € (desatinná bodka, napr. 0.0118)"},
+      {col:"totalPrice",   req:false, desc:"Celková cena — vypočíta sa automaticky ak prázdne"},
+      {col:"invoiceNum",   req:false, desc:"Číslo faktúry"},
+      {col:"supplier",     req:false, desc:"Dodávateľ"},
+      {col:"serialNum",    req:false, desc:"LOT / výrobné číslo"},
+      {col:"note",         req:false, desc:"Poznámka"},
+    ],
+    all: [
+      {col:"nazov",        req:true,  desc:"Názov filamentu"},
+      {col:"filType",      req:true,  desc:"Druh: PLA, PETG, TPU, ASA, ABS, NYLON"},
+      {col:"manufacturer", req:false, desc:"Výrobca"},
+      {col:"colorName",    req:false, desc:"Názov farby"},
+      {col:"color",        req:false, desc:"HEX kód farby"},
+      {col:"unit",         req:true,  desc:"Jednotka: g, kg, m, ks"},
+      {col:"minStock",     req:false, desc:"Min. stav (číslo alebo prázdne)"},
+      {col:"qty",          req:true,  desc:"Množstvo príjemky"},
+      {col:"pricePerUnit", req:true,  desc:"Cena za jednotku v €"},
+      {col:"totalPrice",   req:false, desc:"Celková cena (vypočíta sa ak prázdne)"},
+      {col:"supplier",     req:false, desc:"Dodávateľ"},
+      {col:"serialNum",    req:false, desc:"LOT číslo"},
+      {col:"note",         req:false, desc:"Poznámka"},
+    ],
   };
 
-  const alzaVal  = ALZA_DATA.reduce((s,d)  => s+(d.totalPrice||0), 0);
-  const bambuVal = BAMBU_DATA.reduce((s,d) => s+(d.totalPrice||0), 0);
+  const EXAMPLES = {
+    filamenty: "nazov,filType,manufacturer,colorName,color,unit,minStock\nPLA Basic Black,PLA,Bambulab,Black,#111111,g,500\nPETG Transparent,PETG,Alza,Clear,#cccccc,g,",
+    prijemky:  "filament,qty,pricePerUnit,totalPrice,invoiceNum,supplier,serialNum,note\nPLA Basic Black,1000,0.0118,11.80,FAK-2024-001,Bambulab,LOT-001,\nPETG Transparent,500,0.0145,7.25,FAK-2024-002,Alza,,",
+    all:       "nazov,filType,manufacturer,colorName,color,unit,minStock,qty,pricePerUnit,totalPrice,supplier,serialNum,note\nPLA Basic Black,PLA,Bambulab,Black,#111111,g,500,1000,0.0118,11.80,Bambulab,LOT-001,\nPETG Transparent,PETG,Alza,Clear,#cccccc,g,,500,0.0145,7.25,Alza,,",
+  };
 
-  const ImportCard = ({title, icon, color, count, value, source, dataset, mfr}) => (
-    <Card style={{marginBottom:18}}>
-      <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:14}}>
-        <div style={{fontSize:30}}>{icon}</div>
-        <div style={{flex:1}}>
-          <div style={{fontWeight:700,fontSize:15,color:T.navy}}>{title}</div>
-          <div style={{fontSize:12,color:T.muted,marginTop:2}}>{count} filamentov · hodnota: <b style={{color:T.blue}}>{fmtE(value)}</b></div>
-        </div>
-        {done[source] && <Badge color={T.green}>✓ Importované</Badge>}
+  const LABELS = {filamenty:"🧵 Len filamenty", prijemky:"📥 Len príjemky", all:"📦 Filamenty + Príjemky"};
+  const REQUIRED = {filamenty:["nazov","filType","unit"], prijemky:["filament","qty","pricePerUnit"], all:["nazov","filType","unit","qty","pricePerUnit"]};
+
+  const parseCSV = (text) => {
+    const nl = text.indexOf("\r\n") > -1 ? "\r\n" : "\n";
+    const lines = text.trim().split(nl).filter(l => l.trim());
+    if (lines.length < 2) return null;
+    const headers = lines[0].split(",").map(h => h.trim().replace(/^\uFEFF/,""));
+    const rows = lines.slice(1).map((line, i) => {
+      const vals = line.split(",").map(v => v.trim());
+      const obj = {_line: i+2};
+      headers.forEach((h,j) => { obj[h] = vals[j] || ""; });
+      return obj;
+    });
+    return {headers, rows};
+  };
+
+  const handleFile = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const parsed = parseCSV(ev.target.result);
+      if (!parsed) { setErrors(["Súbor je prázdny alebo má nesprávny formát."]); setPreview(null); return; }
+      const req = REQUIRED[importType];
+      const errs = [];
+      req.forEach(k => { if (!parsed.headers.includes(k)) errs.push("Chýba stĺpec: " + k); });
+      parsed.rows.forEach(r => {
+        req.forEach(k => { if (!r[k]) errs.push("Riadok " + r._line + ": prázdny stĺpec '" + k + "'"); });
+      });
+      setErrors(errs);
+      setPreview(parsed);
+      setDone(false);
+    };
+    reader.readAsText(file, "UTF-8");
+    e.target.value = "";
+  };
+
+  const downloadTemplate = () => {
+    const csv = EXAMPLES[importType];
+    const blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8;"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "sklad3d_" + importType + "_vzor.csv";
+    a.click();
+  };
+
+  const doImport = async () => {
+    if (!preview || errors.length > 0) return;
+    setImporting(true);
+    let count = 0;
+    try {
+      for (const r of preview.rows) {
+        if (importType === "filamenty" || importType === "all") {
+          const ref = await addFilament({
+            name: r.nazov, filType: r.filType, manufacturer: r.manufacturer||"",
+            colorName: r.colorName||"", color: r.color||"#888888",
+            unit: r.unit||"g", minStock: r.minStock ? Number(r.minStock) : null
+          });
+          if (importType === "all" && Number(r.qty) > 0 && ref && ref.id) {
+            const ppu = Number(r.pricePerUnit)||0;
+            const qty = Number(r.qty)||0;
+            await addTransaction({
+              date: new Date().toISOString(), type:"prijem",
+              filamentId: ref.id, qty, pricePerUnit: ppu,
+              totalPrice: r.totalPrice ? Number(r.totalPrice) : qty*ppu,
+              supplier: r.supplier||"", serialNum: r.serialNum||"",
+              invoiceNum: "", note: r.note||"CSV import"
+            });
+          }
+          count++;
+        } else {
+          const fil = filaments.find(f => f.name.toLowerCase() === (r.filament||"").toLowerCase());
+          if (!fil) { toast("Filament '" + r.filament + "' nebol nájdený — preskočený.", "err"); continue; }
+          const ppu = Number(r.pricePerUnit)||0;
+          const qty = Number(r.qty)||0;
+          await addTransaction({
+            date: new Date().toISOString(), type:"prijem",
+            filamentId: fil.id, qty, pricePerUnit: ppu,
+            totalPrice: r.totalPrice ? Number(r.totalPrice) : qty*ppu,
+            supplier: r.supplier||"", serialNum: r.serialNum||"",
+            invoiceNum: r.invoiceNum||"", note: r.note||"CSV import"
+          });
+          count++;
+        }
+      }
+      toast("Import hotový — " + count + " záznamov pridaných.");
+      setDone(true); setPreview(null);
+    } catch(ex) { toast("Chyba: " + ex.message, "err"); }
+    setImporting(false);
+  };
+
+  return (
+    <div style={{maxWidth:800}}>
+      <div style={{marginBottom:22}}>
+        <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>Import a správa DB</div>
+        <div style={{fontSize:13,color:T.muted,marginTop:2}}>Hromadný import z CSV alebo vymazanie dát</div>
       </div>
-      <div style={{background:T.bg,borderRadius:8,padding:12,marginBottom:14,maxHeight:220,overflowY:"auto"}}>
-        <table style={{fontSize:12}}>
+
+      <Card style={{background:"#fff5f5",borderColor:"#fca5a5",marginBottom:20}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:16,flexWrap:"wrap"}}>
+          <div>
+            <div style={{fontWeight:700,color:T.red,fontSize:13,marginBottom:4}}>🗑 Správa databázy</div>
+            <div style={{fontSize:12,color:T.muted}}>Vymazanie filamentov, príjemok, výdajok alebo výrobkov z Firebase</div>
+          </div>
+          <ClearDBButton clearDB={clearDB} toast={toast}/>
+        </div>
+      </Card>
+
+      <Card style={{marginBottom:18}}>
+        <Title>1. Typ importu</Title>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10}}>
+          {Object.entries(LABELS).map(([k,v])=>(
+            <button key={k} onClick={()=>{setImportType(k);setPreview(null);setErrors([]);setDone(false);}}
+              style={{padding:"11px 12px",border:"2px solid " + (importType===k?T.blue:T.border),borderRadius:8,
+                background:importType===k?"#eff6ff":"#fff",color:importType===k?T.blue:T.text,
+                cursor:"pointer",fontFamily:"'Inter',sans-serif",fontSize:12,fontWeight:600,textAlign:"left"}}>
+              {v}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Card style={{marginBottom:18}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
+          <Title>2. Štruktúra CSV</Title>
+          <button onClick={downloadTemplate}
+            style={{padding:"7px 14px",background:"#eff6ff",border:"1.5px solid #bfdbfe",borderRadius:7,
+              color:T.blue,cursor:"pointer",fontFamily:"'Inter',sans-serif",fontSize:12,fontWeight:600}}>
+            ⬇ Stiahnuť vzorový CSV
+          </button>
+        </div>
+        <table style={{fontSize:12,marginBottom:14}}>
           <thead>
-            <tr style={{borderBottom:`1px solid ${T.border}`}}>
-              {["Názov","Druh","Farba","Ks","Cena/ks","Celkom"].map(h=>(
-                <th key={h} style={{padding:"4px 8px",textAlign:"left",color:T.muted,fontSize:10,fontWeight:700,textTransform:"uppercase"}}>{h}</th>
+            <tr style={{borderBottom:"2px solid " + T.border}}>
+              {["Stĺpec","Povinný","Popis"].map(h=>(
+                <th key={h} style={{padding:"6px 12px",textAlign:"left",color:T.muted,fontSize:10,fontWeight:700,textTransform:"uppercase"}}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {dataset.map((d,i)=>(
-              <tr key={i} style={{borderBottom:`1px solid ${T.border}`}}>
-                <td style={{padding:"5px 8px",fontWeight:600}}>{d.name}</td>
-                <td style={{padding:"5px 8px",color:T.muted}}>{d.filType}</td>
-                <td style={{padding:"5px 8px",color:T.muted}}>{d.colorName}</td>
-                <td style={{padding:"5px 8px",fontWeight:700}}>{d.qty}</td>
-                <td style={{padding:"5px 8px",color:T.muted}}>{fmtE(d.pricePerUnit)}</td>
-                <td style={{padding:"5px 8px",color:T.blue,fontWeight:600}}>{fmtE(d.totalPrice)}</td>
+            {COLS[importType].map((row,i)=>(
+              <tr key={i} style={{borderBottom:"1px solid " + T.border, background:i%2===0?"#fff":"#f8fafc"}}>
+                <td style={{padding:"7px 12px",fontFamily:"monospace",fontWeight:700,color:T.navy,fontSize:12}}>{row.col}</td>
+                <td style={{padding:"7px 12px"}}>
+                  {row.req ? <Badge color={T.red}>Povinný</Badge> : <Badge color={T.mutedL}>Voliteľný</Badge>}
+                </td>
+                <td style={{padding:"7px 12px",color:T.muted}}>{row.desc}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-      <Btn onClick={()=>doImport(dataset, source)} disabled={!!importing||done[source]} color={color}>
-        {importing===source ? "⏳ Importujem..." : done[source] ? "✓ Hotovo" : `↓ Importovať ${mfr} (${count} fil.)`}
-      </Btn>
-    </Card>
-  );
-
-  return (
-    <div style={{maxWidth:760}}>
-      <div style={{marginBottom:22}}>
-        <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>Import dát</div>
-        <div style={{fontSize:13,color:T.muted,marginTop:2}}>Jednorazový import filamentov a príjemok z existujúcich zoznamov</div>
-      </div>
-      <Card style={{background:"#fffbeb",borderColor:"#fcd34d",marginBottom:20}}>
-        <div style={{fontSize:12,color:"#92400e",lineHeight:1.7,marginBottom:12}}>
-          <b>⚠ Dôležité:</b> Import pridá filamenty a príjemky do Firebase. Spusti každý zdroj iba raz — opakovaný import vytvorí duplicity.
-          {(done.alza || done.bambu) && <span style={{color:T.green,marginLeft:8,fontWeight:600}}>✓ Import bol vykonaný.</span>}
+        <div style={{background:"#f8fafc",border:"1px solid " + T.border,borderRadius:6,padding:12,fontFamily:"monospace",fontSize:11,color:T.muted,overflowX:"auto"}}>
+          {EXAMPLES[importType].split("\n").slice(0,2).join("\n")}
         </div>
-        <div style={{borderTop:"1px solid #fcd34d",paddingTop:12,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-          <div style={{fontSize:12,color:"#92400e",fontWeight:600}}>🗑 Vymazať celú databázu (všetky filamenty, príjemky, výdajky, výrobky)</div>
-          <ClearDBButton clearDB={clearDB} toast={toast}/>
+        <div style={{fontSize:11,color:T.mutedL,marginTop:8}}>
+          ℹ Prvý riadok = hlavičky. Oddeľovač = čiarka. Kódovanie = UTF-8. Desatinné čísla s bodkou (0.0118 nie 0,0118).
         </div>
       </Card>
-      <ImportCard title="Alza filamenty" icon="🛒" color={T.green}
-        count={ALZA_DATA.length} value={alzaVal} source="alza" dataset={ALZA_DATA} mfr="Alza" />
-      <ImportCard title="Bambulab filamenty" icon="🧵" color="#7c3aed"
-        count={BAMBU_DATA.length} value={bambuVal} source="bambu" dataset={BAMBU_DATA} mfr="Bambulab" />
+
+      <Card>
+        <Title>3. Nahraj CSV súbor</Title>
+        <label style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
+          border:"2px dashed " + T.border,borderRadius:10,padding:"28px 20px",cursor:"pointer",background:"#f8fafc",gap:8}}>
+          <div style={{fontSize:32}}>📂</div>
+          <div style={{fontWeight:600,color:T.navy,fontSize:14}}>Klikni alebo pretiahni CSV súbor</div>
+          <div style={{fontSize:12,color:T.muted}}>Formát: .csv · UTF-8 · oddeľovač čiarka</div>
+          <input type="file" accept=".csv,.txt" onChange={handleFile} style={{display:"none"}}/>
+        </label>
+
+        {errors.length > 0 && (
+          <div style={{marginTop:14,background:"#fef2f2",border:"1px solid #fca5a5",borderRadius:8,padding:14}}>
+            <div style={{fontWeight:700,color:T.red,fontSize:12,marginBottom:8}}>✗ Chyby ({errors.length}):</div>
+            {errors.slice(0,10).map((er,i)=><div key={i} style={{fontSize:12,color:T.red,marginBottom:3}}>· {er}</div>)}
+            {errors.length>10&&<div style={{fontSize:11,color:T.red}}>...a ďalších {errors.length-10}</div>}
+          </div>
+        )}
+
+        {preview && errors.length===0 && (
+          <div style={{marginTop:14}}>
+            <div style={{background:"#f0fdf4",border:"1px solid #bbf7d0",borderRadius:8,padding:"10px 14px",
+              fontSize:13,marginBottom:12,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <span>✓ <b>{preview.rows.length} riadkov</b> načítaných a pripravených na import</span>
+              {done && <Badge color={T.green}>✓ Importované</Badge>}
+            </div>
+            <div style={{overflowX:"auto",maxHeight:180,border:"1px solid " + T.border,borderRadius:6,marginBottom:14}}>
+              <table style={{fontSize:11}}>
+                <thead>
+                  <tr style={{background:T.navy}}>
+                    {preview.headers.map(h=>(
+                      <th key={h} style={{padding:"6px 10px",textAlign:"left",color:"#fff",fontSize:10,fontWeight:700,whiteSpace:"nowrap"}}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.slice(0,8).map((r,i)=>(
+                    <tr key={i} style={{borderBottom:"1px solid " + T.border,background:i%2===0?"#fff":"#f8fafc"}}>
+                      {preview.headers.map(h=>(
+                        <td key={h} style={{padding:"5px 10px",whiteSpace:"nowrap",maxWidth:140,overflow:"hidden",textOverflow:"ellipsis"}}>{r[h]}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {preview.rows.length>8&&<div style={{fontSize:11,color:T.muted,marginBottom:12}}>Zobrazených 8 z {preview.rows.length} riadkov</div>}
+            <Btn onClick={doImport} disabled={importing||done} color={T.blue}>
+              {importing ? "⏳ Importujem..." : done ? "✓ Hotovo" : "↓ Spustiť import (" + preview.rows.length + " záznamov)"}
+            </Btn>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
+
 
 ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
 </script>
