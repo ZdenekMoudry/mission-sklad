@@ -218,7 +218,9 @@ function App() {
   const addFilament    = d => db.collection("filaments").add(d);
   const updateFilament = (id,d) => db.collection("filaments").doc(id).set(d,{merge:true});
   const deleteFilament = id => db.collection("filaments").doc(id).delete();
-  const addTransaction = d => db.collection("transactions").add(d);
+  const addTransaction    = d => db.collection("transactions").add(d);
+  const updateTransaction = (id,d) => db.collection("transactions").doc(id).set(d,{merge:true});
+  const deleteTransaction = id => db.collection("transactions").doc(id).delete();
   const addProduct     = d => db.collection("products").add(d);
   const updateProduct  = (id,d) => db.collection("products").doc(id).set(d,{merge:true});
   const deleteProduct  = id => db.collection("products").doc(id).delete();
@@ -251,7 +253,8 @@ function App() {
     mfrs:config.mfrs||DEFAULT_MFRS,
     suppliers:config.suppliers||DEFAULT_SUPPLIERS,
     addFilament,updateFilament,deleteFilament,
-    addTransaction,addProduct,updateProduct,deleteProduct,updateConfig,
+    addTransaction,updateTransaction,deleteTransaction,
+    addProduct,updateProduct,deleteProduct,updateConfig,
     toast:showToast};
 
   const totalStockValue = Object.entries(stockMap).reduce((s,[id,qty])=>s+qty*(avgPriceMap[id]||0),0);
@@ -276,6 +279,7 @@ function App() {
     {id:"vyroba",   label:"Výroba",   icon:"M2 20h20M4 20V10l4-4 4 4V4l4 4v12M8 20v-4h4v4"},
     {id:"filamenty",label:"Filamenty",icon:"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"},
     {id:"historia", label:"História", icon:"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8m0-5v5h5"},
+    {id:"exporty",  label:"Exporty",  icon:"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"},
   ];
 
   return (
@@ -333,6 +337,7 @@ function App() {
           {tab==="vyroba"    && <TabVyroba    {...shared}/>}
           {tab==="filamenty" && <TabFilamenty {...shared}/>}
           {tab==="historia"  && <TabHistoria  {...shared}/>}
+          {tab==="exporty"   && <TabExporty   {...shared}/> }
         </main>
       </div>
 
@@ -349,9 +354,21 @@ function TabSklad({filaments,transactions,stockMap,avgPriceMap}) {
   const [filterMfr,setFilterMfr]=useState("all");
 
   const totalValue=Object.entries(stockMap).reduce((s,[id,qty])=>s+qty*(avgPriceMap[id]||0),0);
-  const totalIn=transactions.filter(t=>t.type==="prijem").reduce((s,t)=>s+Number(t.qty),0);
-  const totalOut=transactions.filter(t=>t.type==="vydaj").reduce((s,t)=>s+Number(t.qty),0);
   const low=filaments.filter(f=>f.minStock&&(stockMap[f.id]||0)<f.minStock);
+
+  const totalsByUnit=(type)=>{
+    const map={};
+    transactions.filter(t=>t.type===type).forEach(t=>{
+      const f=filaments.find(x=>x.id===t.filamentId);
+      const unit=f?.unit||"g";
+      map[unit]=(map[unit]||0)+Number(t.qty);
+    });
+    const entries=Object.entries(map);
+    if(!entries.length) return "0";
+    return entries.map(([unit,qty])=>`${fmt(qty,2)} ${unit}`).join(" / ");
+  };
+  const totalInStr=totalsByUnit("prijem");
+  const totalOutStr=totalsByUnit("vydaj");
   const allTypes=[...new Set(filaments.map(f=>f.filType).filter(Boolean))];
   const allMfrs=[...new Set(filaments.map(f=>f.manufacturer).filter(Boolean))];
   const visible=filaments.filter(f=>(filterType==="all"||f.filType===filterType)&&(filterMfr==="all"||f.manufacturer===filterMfr));
@@ -380,8 +397,8 @@ function TabSklad({filaments,transactions,stockMap,avgPriceMap}) {
 
       <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:22}}>
         <KPI label="Hodnota skladu" val={fmtE(totalValue)} color={T.blue} icon="💰"/>
-        <KPI label="Celkom prijaté" val={`${fmt(totalIn,0)} g`} color={T.green} icon="📥"/>
-        <KPI label="Celkom vydané" val={`${fmt(totalOut,0)} g`} color="#7c3aed" icon="📤"/>
+        <KPI label="Celkom prijaté" val={totalInStr} color={T.green} icon="📥"/>
+        <KPI label="Celkom vydané" val={totalOutStr} color="#7c3aed" icon="📤"/>
         <KPI label="Nízky stav" val={low.length} color={low.length>0?T.red:T.green} icon={low.length>0?"⚠️":"✅"}/>
       </div>
 
@@ -470,23 +487,60 @@ function TabSklad({filaments,transactions,stockMap,avgPriceMap}) {
 /* ══════════════════════════════════════════════════════════════════════════════
    TAB: PRÍJEMKA
 ══════════════════════════════════════════════════════════════════════════════ */
-function TabPrijem({filaments,transactions,suppliers,addTransaction,updateConfig,toast}) {
+function TabPrijem({filaments,transactions,suppliers,addTransaction,updateTransaction,deleteTransaction,updateConfig,toast}) {
   const init={filamentId:"",qty:"",pricePerUnit:"",totalPrice:"",invoiceNum:"",supplier:"",serialNum:"",note:""};
   const [f,setF]=useState(init);
+  const [editing,setEditing]=useState(null);
+  const [confirm,setConfirm]=useState(null);
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
   const handleQty  =v=>setF(p=>{const pp=Number(p.pricePerUnit);return{...p,qty:v,totalPrice:v&&pp?fmt(Number(v)*pp,4):p.totalPrice};});
   const handlePpu  =v=>setF(p=>{const q=Number(p.qty);return{...p,pricePerUnit:v,totalPrice:v&&q?fmt(q*Number(v),4):p.totalPrice};});
   const handleTotal=v=>setF(p=>{const q=Number(p.qty);return{...p,totalPrice:v,pricePerUnit:v&&q>0?fmt(Number(v)/q,6):p.pricePerUnit};});
+
+  const startEdit=t=>{
+    setEditing(t.id);
+    setF({filamentId:t.filamentId,qty:String(t.qty),pricePerUnit:String(t.pricePerUnit||""),totalPrice:String(t.totalPrice||""),invoiceNum:t.invoiceNum||"",supplier:t.supplier||"",serialNum:t.serialNum||"",note:t.note||""});
+  };
+  const cancelEdit=()=>{setEditing(null);setF(init);};
+
   const submit=async()=>{
     if(!f.filamentId||!f.qty||Number(f.qty)<=0){toast("Vyberte filament a zadajte množstvo.","err");return;}
-    await addTransaction({date:new Date().toISOString(),type:"prijem",filamentId:f.filamentId,qty:Number(f.qty),pricePerUnit:Number(f.pricePerUnit)||0,totalPrice:Number(f.totalPrice)||0,invoiceNum:f.invoiceNum||"",supplier:f.supplier||"",serialNum:f.serialNum||"",note:f.note||""});
-    setF(init);toast("Príjemka bola zaznamenaná.");
+    const data={type:"prijem",filamentId:f.filamentId,qty:Number(f.qty),pricePerUnit:Number(f.pricePerUnit)||0,totalPrice:Number(f.totalPrice)||0,invoiceNum:f.invoiceNum||"",supplier:f.supplier||"",serialNum:f.serialNum||"",note:f.note||""};
+    if(editing){
+      await updateTransaction(editing,data);
+      toast("Príjemka bola upravená.");setEditing(null);
+    } else {
+      await addTransaction({...data,date:new Date().toISOString()});
+      toast("Príjemka bola zaznamenaná.");
+    }
+    setF(init);
   };
+
+  const del=async id=>{
+    await deleteTransaction(id);
+    setConfirm(null);
+    toast("Príjemka bola vymazaná.");
+  };
+
   const fil=filaments.find(x=>x.id===f.filamentId);
-  const recent=transactions.filter(t=>t.type==="prijem").slice(0,8);
+  const recent=transactions.filter(t=>t.type==="prijem").slice(0,20);
   return (
-    <div style={{maxWidth:660}}>
-      <div style={{marginBottom:20}}><div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>Nová príjemka</div></div>
+    <div style={{maxWidth:720}}>
+      {confirm&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",zIndex:999,display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <div style={{background:T.surface,borderRadius:12,padding:28,maxWidth:380,width:"100%",boxShadow:"0 8px 32px rgba(0,0,0,.2)"}}>
+            <div style={{fontWeight:700,fontSize:16,color:T.navy,marginBottom:10}}>Vymazať príjemku?</div>
+            <div style={{color:T.muted,fontSize:13,marginBottom:20}}>Táto akcia sa nedá vrátiť. Stav skladu sa upraví.</div>
+            <div style={{display:"flex",gap:10}}>
+              <Btn onClick={()=>del(confirm)} color={T.red}>Áno, vymazať</Btn>
+              <Ghost onClick={()=>setConfirm(null)}>Zrušiť</Ghost>
+            </div>
+          </div>
+        </div>
+      )}
+      <div style={{marginBottom:20}}>
+        <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>{editing?"Upraviť príjemku":"Nová príjemka"}</div>
+      </div>
       <Card>
         <div style={{display:"grid",gap:14}}>
           <Field label="Filament *">
@@ -515,27 +569,33 @@ function TabPrijem({filaments,transactions,suppliers,addTransaction,updateConfig
               <span style={{color:T.muted}}>Celkom: <b style={{color:T.blue}}>{fmtE(Number(f.qty)*Number(f.pricePerUnit))}</b></span>
             </div>
           )}
-          <div style={{borderTop:`1px solid ${T.border}`,paddingTop:14}}><Btn onClick={submit}>↓ Zapísať príjemku</Btn></div>
+          <div style={{borderTop:`1px solid ${T.border}`,paddingTop:14,display:"flex",gap:10}}>
+            <Btn onClick={submit}>{editing?"✓ Uložiť zmeny":"↓ Zapísať príjemku"}</Btn>
+            {editing&&<Ghost onClick={cancelEdit}>Zrušiť</Ghost>}
+          </div>
         </div>
       </Card>
       <div style={{marginTop:24}}>
-        <Title>Posledné príjemky</Title>
+        <Title>Príjemky ({recent.length})</Title>
         <Card>
           {recent.length===0&&<div style={{color:T.muted,textAlign:"center",padding:20,fontSize:13}}>Žiadne príjemky.</div>}
           {recent.map(t=>{
             const fx=filaments.find(x=>x.id===t.filamentId);
             return (
-              <div key={t.id} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${T.border}`,gap:10}}>
+              <div key={t.id} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${T.border}`,gap:10,background:editing===t.id?"#eff6ff":"transparent",borderRadius:editing===t.id?6:0,paddingLeft:editing===t.id?8:0}}>
                 <div style={{flex:1}}>
                   <span style={{color:T.green,fontWeight:700}}>+{fmt(t.qty)} {fx?.unit||"g"}</span>
                   <span style={{color:T.text,marginLeft:8,fontWeight:500}}>{fx?.name||"?"}</span>
                   {t.supplier&&<span style={{color:T.muted,marginLeft:8,fontSize:12}}>· {t.supplier}</span>}
                   {t.invoiceNum&&<span style={{color:T.mutedL,marginLeft:8,fontSize:12}}>#{t.invoiceNum}</span>}
                   {t.serialNum&&<span style={{color:T.mutedL,marginLeft:6,fontSize:12}}>LOT:{t.serialNum}</span>}
+                  {t.note&&<span style={{color:T.mutedL,marginLeft:6,fontSize:12}}>· {t.note}</span>}
+                  <div style={{fontSize:11,color:T.mutedL,marginTop:2}}>{fmtDate(t.date)}</div>
                 </div>
-                <div style={{display:"flex",gap:12,alignItems:"center"}}>
+                <div style={{display:"flex",gap:8,alignItems:"center"}}>
                   {t.totalPrice>0&&<span style={{color:T.blue,fontWeight:600,fontSize:13}}>{fmtE(t.totalPrice)}</span>}
-                  <span style={{fontSize:11,color:T.mutedL}}>{fmtDate(t.date)}</span>
+                  <Ghost onClick={()=>startEdit(t)} small>Upraviť</Ghost>
+                  <button onClick={()=>setConfirm(t.id)} style={{background:"#fee2e2",border:"1px solid #fca5a5",borderRadius:6,color:T.red,padding:"4px 10px",fontSize:12,fontWeight:600}}>✕</button>
                 </div>
               </div>
             );
@@ -549,24 +609,62 @@ function TabPrijem({filaments,transactions,suppliers,addTransaction,updateConfig
 /* ══════════════════════════════════════════════════════════════════════════════
    TAB: VÝDAJKA
 ══════════════════════════════════════════════════════════════════════════════ */
-function TabVydaj({filaments,transactions,stockMap,avgPriceMap,addTransaction,toast}) {
+function TabVydaj({filaments,transactions,stockMap,avgPriceMap,addTransaction,updateTransaction,deleteTransaction,toast}) {
   const init={filamentId:"",qty:"",pricePerUnit:"",note:""};
   const [f,setF]=useState(init);
+  const [editing,setEditing]=useState(null);
+  const [confirm,setConfirm]=useState(null);
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
   const fil=filaments.find(x=>x.id===f.filamentId);
   const avail=stockMap[f.filamentId]||0;
   const avgP=avgPriceMap[f.filamentId]||0;
+
   const handleFilChange=id=>{const ap=avgPriceMap[id]||0;setF(p=>({...p,filamentId:id,pricePerUnit:ap>0?fmt(ap,4):""}));};
+
+  const startEdit=t=>{
+    setEditing(t.id);
+    setF({filamentId:t.filamentId,qty:String(t.qty),pricePerUnit:String(t.pricePerUnit||""),note:t.note||""});
+  };
+  const cancelEdit=()=>{setEditing(null);setF(init);};
+
   const submit=async()=>{
     if(!f.filamentId||!f.qty||Number(f.qty)<=0){toast("Vyberte filament a zadajte množstvo.","err");return;}
-    if(Number(f.qty)>avail){toast(`Nedostatok! Dostupné: ${fmt(avail)} ${fil?.unit||"g"}`,"err");return;}
-    await addTransaction({date:new Date().toISOString(),type:"vydaj",filamentId:f.filamentId,qty:Number(f.qty),pricePerUnit:Number(f.pricePerUnit)||0,note:f.note||""});
-    setF(init);toast("Výdajka bola zaznamenaná.");
+    if(!editing&&Number(f.qty)>avail){toast(`Nedostatok! Dostupné: ${fmt(avail)} ${fil?.unit||"g"}`,"err");return;}
+    const data={type:"vydaj",filamentId:f.filamentId,qty:Number(f.qty),pricePerUnit:Number(f.pricePerUnit)||0,note:f.note||""};
+    if(editing){
+      await updateTransaction(editing,data);
+      toast("Výdajka bola upravená.");setEditing(null);
+    } else {
+      await addTransaction({...data,date:new Date().toISOString()});
+      toast("Výdajka bola zaznamenaná.");
+    }
+    setF(init);
   };
-  const recent=transactions.filter(t=>t.type==="vydaj"&&!t.productionRef).slice(0,8);
+
+  const del=async id=>{
+    await deleteTransaction(id);
+    setConfirm(null);
+    toast("Výdajka bola vymazaná.");
+  };
+
+  const recent=transactions.filter(t=>t.type==="vydaj"&&!t.productionRef).slice(0,20);
   return (
-    <div style={{maxWidth:620}}>
-      <div style={{marginBottom:20}}><div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>Nová výdajka</div></div>
+    <div style={{maxWidth:720}}>
+      {confirm&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",zIndex:999,display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <div style={{background:T.surface,borderRadius:12,padding:28,maxWidth:380,width:"100%",boxShadow:"0 8px 32px rgba(0,0,0,.2)"}}>
+            <div style={{fontWeight:700,fontSize:16,color:T.navy,marginBottom:10}}>Vymazať výdajku?</div>
+            <div style={{color:T.muted,fontSize:13,marginBottom:20}}>Táto akcia sa nedá vrátiť. Stav skladu sa upraví.</div>
+            <div style={{display:"flex",gap:10}}>
+              <Btn onClick={()=>del(confirm)} color={T.red}>Áno, vymazať</Btn>
+              <Ghost onClick={()=>setConfirm(null)}>Zrušiť</Ghost>
+            </div>
+          </div>
+        </div>
+      )}
+      <div style={{marginBottom:20}}>
+        <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>{editing?"Upraviť výdajku":"Nová výdajka"}</div>
+      </div>
       <Card>
         <div style={{display:"grid",gap:14}}>
           <Field label="Filament *">
@@ -575,7 +673,7 @@ function TabVydaj({filaments,transactions,stockMap,avgPriceMap,addTransaction,to
               {filaments.map(x=>{const q=stockMap[x.id]||0;return<option key={x.id} value={x.id}>{x.name}{x.filType?` [${x.filType}]`:""}{x.manufacturer?` — ${x.manufacturer}`:""} · dostupné: {fmt(q)} {x.unit||"g"}</option>;})}
             </Sel>
           </Field>
-          {f.filamentId&&(
+          {f.filamentId&&!editing&&(
             <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,background:"#f0f9ff",border:"1px solid #bae6fd",borderRadius:8,padding:"12px 16px",fontSize:13}}>
               <div><div style={{color:T.muted,fontSize:11,marginBottom:3}}>Dostupné</div><b style={{color:avail>0?T.green:T.red,fontSize:16}}>{fmt(avail)} {fil?.unit||"g"}</b></div>
               <div><div style={{color:T.muted,fontSize:11,marginBottom:3}}>Priem. nák. cena</div><b style={{color:T.text,fontSize:15}}>{avgP>0?fmtE(avgP):"—"}</b></div>
@@ -587,32 +685,37 @@ function TabVydaj({filaments,transactions,stockMap,avgPriceMap,addTransaction,to
             <Field label="Predajná cena / jed. (€)"><Inp type="number" min="0" step="0.0001" value={f.pricePerUnit} onChange={e=>set("pricePerUnit",e.target.value)} placeholder="0.0000"/></Field>
             <Field label="Poznámka"><Inp value={f.note} onChange={e=>set("note",e.target.value)} placeholder="Zákazka, odberateľ..."/></Field>
           </div>
-          {f.qty&&f.pricePerUnit&&avgP>0&&Number(f.qty)>0&&(
+          {f.qty&&f.pricePerUnit&&avgP>0&&Number(f.qty)>0&&!editing&&(
             <div style={{background:"#f0fdf4",border:"1px solid #bbf7d0",borderRadius:8,padding:"10px 16px",fontSize:13,display:"flex",gap:24}}>
               <span style={{color:T.muted}}>Nákl.: <b style={{color:T.red}}>{fmtE(Number(f.qty)*avgP)}</b></span>
               <span style={{color:T.muted}}>Predaj: <b style={{color:T.green}}>{fmtE(Number(f.qty)*Number(f.pricePerUnit))}</b></span>
               <span style={{color:T.muted}}>Marža: <b style={{color:T.blue}}>{fmtE(Number(f.qty)*(Number(f.pricePerUnit)-avgP))}</b></span>
             </div>
           )}
-          <div style={{borderTop:`1px solid ${T.border}`,paddingTop:14}}><Btn onClick={submit} color={T.red}>↑ Zapísať výdajku</Btn></div>
+          <div style={{borderTop:`1px solid ${T.border}`,paddingTop:14,display:"flex",gap:10}}>
+            <Btn onClick={submit} color={editing?T.blue:T.red}>{editing?"✓ Uložiť zmeny":"↑ Zapísať výdajku"}</Btn>
+            {editing&&<Ghost onClick={cancelEdit}>Zrušiť</Ghost>}
+          </div>
         </div>
       </Card>
       <div style={{marginTop:24}}>
-        <Title>Posledné výdajky</Title>
+        <Title>Výdajky ({recent.length})</Title>
         <Card>
           {recent.length===0&&<div style={{color:T.muted,textAlign:"center",padding:20,fontSize:13}}>Žiadne výdajky.</div>}
           {recent.map(t=>{
             const fx=filaments.find(x=>x.id===t.filamentId);
             return (
-              <div key={t.id} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${T.border}`}}>
-                <div>
+              <div key={t.id} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${T.border}`,gap:10,background:editing===t.id?"#fff7ed":"transparent",borderRadius:editing===t.id?6:0,paddingLeft:editing===t.id?8:0}}>
+                <div style={{flex:1}}>
                   <span style={{color:T.red,fontWeight:700}}>−{fmt(t.qty)} {fx?.unit||"g"}</span>
                   <span style={{color:T.text,marginLeft:8,fontWeight:500}}>{fx?.name||"?"}</span>
                   {t.note&&<span style={{color:T.muted,marginLeft:8,fontSize:12}}>· {t.note}</span>}
+                  <div style={{fontSize:11,color:T.mutedL,marginTop:2}}>{fmtDate(t.date)}</div>
                 </div>
-                <div style={{display:"flex",gap:12,alignItems:"center"}}>
+                <div style={{display:"flex",gap:8,alignItems:"center"}}>
                   {t.pricePerUnit>0&&<span style={{color:T.blue,fontWeight:600,fontSize:13}}>{fmtE(t.qty*t.pricePerUnit)}</span>}
-                  <span style={{fontSize:11,color:T.mutedL}}>{fmtDate(t.date)}</span>
+                  <Ghost onClick={()=>startEdit(t)} small>Upraviť</Ghost>
+                  <button onClick={()=>setConfirm(t.id)} style={{background:"#fee2e2",border:"1px solid #fca5a5",borderRadius:6,color:T.red,padding:"4px 10px",fontSize:12,fontWeight:600}}>✕</button>
                 </div>
               </div>
             );
@@ -722,34 +825,109 @@ function TabVyrobky({filaments,products,avgPriceMap,addProduct,updateProduct,del
 /* ══════════════════════════════════════════════════════════════════════════════
    TAB: VÝROBA
 ══════════════════════════════════════════════════════════════════════════════ */
-function TabVyroba({filaments,products,stockMap,avgPriceMap,transactions,addTransaction,toast}) {
+function TabVyroba({filaments,products,stockMap,avgPriceMap,transactions,addTransaction,deleteTransaction,toast}) {
   const [productId,setProductId]=useState("");
   const [qty,setQty]=useState("1");
   const [note,setNote]=useState("");
+  const [confirm,setConfirm]=useState(null);
+  const [editingGroup,setEditingGroup]=useState(null); // group being edited
+
   const prod=products.find(p=>p.id===productId);
   const count=Math.max(0,Number(qty)||0);
+
+  // Stock map adjusted for editing (ignore current group's transactions)
+  const adjustedStockMap=useMemo(()=>{
+    if(!editingGroup) return stockMap;
+    const s={...stockMap};
+    editingGroup.items.forEach(t=>{
+      // Add back what was deducted by this group
+      s[t.filamentId]=(s[t.filamentId]||0)+Number(t.qty);
+    });
+    return s;
+  },[stockMap,editingGroup]);
+
   const preview=useMemo(()=>{
     if(!prod||count<=0)return null;
+    const smap=editingGroup?adjustedStockMap:stockMap;
     return prod.components.map(c=>{
       const f=filaments.find(x=>x.id===c.filamentId);
-      const avail=stockMap[c.filamentId]||0;
+      const avail=smap[c.filamentId]||0;
       const need=c.qty*count;
       return{filamentId:c.filamentId,name:f?.name||"?",unit:f?.unit||"g",avail,need,ok:avail>=need,cost:need*(avgPriceMap[c.filamentId]||0)};
     });
-  },[productId,qty,stockMap,prod,filaments,avgPriceMap,count]);
+  },[productId,qty,adjustedStockMap,stockMap,prod,filaments,avgPriceMap,count,editingGroup]);
+
   const canProduce=preview?.every(r=>r.ok);
   const totalCost=preview?.reduce((s,r)=>s+r.cost,0)||0;
+
+  const startEdit=g=>{
+    setEditingGroup(g);
+    // Find product from note "Výroba: NAZOV × N"
+    const match=g.note.match(/^Výroba: (.+) × (\d+)/);
+    if(match){
+      const p=products.find(x=>x.name===match[1]);
+      if(p) setProductId(p.id);
+      setQty(match[2]);
+    }
+    const noteExtra=g.note.includes(" · ")?g.note.split(" · ").slice(1).join(" · "):"";
+    setNote(noteExtra);
+  };
+
+  const cancelEdit=()=>{setEditingGroup(null);setProductId("");setQty("1");setNote("");};
+
   const submit=async()=>{
     if(!prod||count<=0){toast("Vyberte výrobok a zadajte počet.","err");return;}
     if(!canProduce){toast("Nedostatok materiálu na sklade!","err");return;}
     const label=`Výroba: ${prod.name} × ${count}${note?" · "+note:""}`;
-    await Promise.all(prod.components.map(c=>addTransaction({date:new Date().toISOString(),type:"vydaj",filamentId:c.filamentId,qty:c.qty*count,pricePerUnit:avgPriceMap[c.filamentId]||0,note:label,productionRef:prod.id})));
-    toast(`Výroba zaznamenana: ${prod.name} × ${count}`);
-    setQty("1");setNote("");setProductId("");
+    if(editingGroup){
+      // Delete old transactions first
+      await Promise.all(editingGroup.items.map(t=>deleteTransaction(t.id)));
+    }
+    // Create new transactions
+    await Promise.all(prod.components.map(c=>addTransaction({
+      date:editingGroup?editingGroup.date:new Date().toISOString(),
+      type:"vydaj",filamentId:c.filamentId,qty:c.qty*count,
+      pricePerUnit:avgPriceMap[c.filamentId]||0,note:label,productionRef:prod.id
+    })));
+    toast(editingGroup?"Výroba bola upravená.":"Výroba zaznamenaná.");
+    setQty("1");setNote("");setProductId("");setEditingGroup(null);
   };
+
+  const groups=useMemo(()=>{
+    const grp={};
+    transactions.filter(t=>t.productionRef).forEach(t=>{
+      const k=t.note+"|"+t.date.slice(0,16);
+      if(!grp[k])grp[k]={key:k,date:t.date,note:t.note,items:[],cost:0};
+      grp[k].items.push(t);
+      grp[k].cost+=Number(t.qty)*(Number(t.pricePerUnit)||0);
+    });
+    return Object.values(grp).sort((a,b)=>new Date(b.date)-new Date(a.date));
+  },[transactions]);
+
+  const delGroup=async g=>{
+    await Promise.all(g.items.map(t=>deleteTransaction(t.id)));
+    setConfirm(null);
+    toast("Výroba bola vymazaná a zásoby vrátené.");
+  };
+
   return (
-    <div style={{maxWidth:620}}>
-      <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif",marginBottom:20}}>Zaznamenať výrobu</div>
+    <div style={{maxWidth:680}}>
+      {confirm&&(
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.4)",zIndex:999,display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <div style={{background:T.surface,borderRadius:12,padding:28,maxWidth:400,width:"100%",boxShadow:"0 8px 32px rgba(0,0,0,.2)"}}>
+            <div style={{fontWeight:700,fontSize:16,color:T.navy,marginBottom:8}}>Vymazať výrobu?</div>
+            <div style={{color:"#7c3aed",fontWeight:600,marginBottom:8}}>{confirm.note}</div>
+            <div style={{color:T.muted,fontSize:13,marginBottom:20}}>Všetky odpisy materiálu z tejto výroby budú zrušené — zásoby sa vrátia na sklad.</div>
+            <div style={{display:"flex",gap:10}}>
+              <Btn onClick={()=>delGroup(confirm)} color={T.red}>Áno, vymazať</Btn>
+              <Ghost onClick={()=>setConfirm(null)}>Zrušiť</Ghost>
+            </div>
+          </div>
+        </div>
+      )}
+      <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif",marginBottom:20}}>
+        {editingGroup?"Upraviť výrobu":"Zaznamenať výrobu"}
+      </div>
       <Card>
         <div style={{display:"grid",gap:14}}>
           <Field label="Výrobok *">
@@ -782,44 +960,40 @@ function TabVyroba({filaments,products,stockMap,avgPriceMap,transactions,addTran
               {!canProduce&&<div style={{marginTop:10,color:T.red,fontSize:12,fontWeight:600}}>✗ Nedostatok zásob — doplňte cez Príjemku</div>}
             </div>
           )}
-          <div style={{borderTop:`1px solid ${T.border}`,paddingTop:14}}>
-            <Btn onClick={submit} disabled={!prod||count<=0||(preview&&!canProduce)} color="#7c3aed">⚙ Spustiť výrobu a odpisať zo skladu</Btn>
+          <div style={{borderTop:`1px solid ${T.border}`,paddingTop:14,display:"flex",gap:10}}>
+            <Btn onClick={submit} disabled={!prod||count<=0||(preview&&!canProduce)} color="#7c3aed">
+              {editingGroup?"✓ Uložiť zmeny":"⚙ Spustiť výrobu a odpisať zo skladu"}
+            </Btn>
+            {editingGroup&&<Ghost onClick={cancelEdit}>Zrušiť</Ghost>}
           </div>
         </div>
       </Card>
       <div style={{marginTop:24}}>
-        <Title>Posledné výroby</Title>
+        <Title>História výrob ({groups.length})</Title>
         <Card>
-          {(()=>{
-            const grp={};
-            transactions.filter(t=>t.productionRef).forEach(t=>{
-              const k=t.note+"|"+t.date.slice(0,16);
-              if(!grp[k])grp[k]={date:t.date,note:t.note,items:[],cost:0};
-              grp[k].items.push(t);
-              grp[k].cost+=Number(t.qty)*(Number(t.pricePerUnit)||0);
-            });
-            const entries=Object.values(grp).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,8);
-            if(!entries.length)return<div style={{color:T.muted,textAlign:"center",padding:20,fontSize:13}}>Žiadne výroby.</div>;
-            return entries.map((e,i)=>(
-              <div key={i} style={{padding:"10px 0",borderBottom:`1px solid ${T.border}`,display:"flex",justifyContent:"space-between"}}>
-                <div>
-                  <div style={{color:"#7c3aed",fontWeight:600,fontSize:13}}>{e.note}</div>
-                  <div style={{fontSize:12,color:T.muted,marginTop:3}}>
-                    {e.items.map((it,j)=>{const fi=filaments.find(x=>x.id===it.filamentId);return<span key={j} style={{marginRight:10}}>−{fmt(it.qty)} {fi?.unit||"g"} {fi?.name||"?"}</span>;})}
-                  </div>
+          {groups.length===0&&<div style={{color:T.muted,textAlign:"center",padding:20,fontSize:13}}>Žiadne výroby.</div>}
+          {groups.map((e,i)=>(
+            <div key={i} style={{padding:"12px 0",borderBottom:`1px solid ${T.border}`,display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,background:editingGroup?.key===e.key?"#f5f3ff":"transparent",borderRadius:editingGroup?.key===e.key?6:0,paddingLeft:editingGroup?.key===e.key?8:0}}>
+              <div style={{flex:1}}>
+                <div style={{color:"#7c3aed",fontWeight:600,fontSize:13}}>{e.note}</div>
+                <div style={{fontSize:12,color:T.muted,marginTop:3}}>
+                  {e.items.map((it,j)=>{const fi=filaments.find(x=>x.id===it.filamentId);return<span key={j} style={{marginRight:10}}>−{fmt(it.qty)} {fi?.unit||"g"} {fi?.name||"?"}</span>;})}
                 </div>
-                <div style={{textAlign:"right"}}>
-                  <div style={{color:T.blue,fontWeight:600}}>{fmtE(e.cost)}</div>
-                  <div style={{fontSize:11,color:T.mutedL}}>{fmtDate(e.date)}</div>
-                </div>
+                <div style={{fontSize:11,color:T.mutedL,marginTop:2}}>{fmtDate(e.date)}</div>
               </div>
-            ));
-          })()}
+              <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                <span style={{color:T.blue,fontWeight:600,fontSize:13}}>{fmtE(e.cost)}</span>
+                <Ghost onClick={()=>startEdit(e)} small>Upraviť</Ghost>
+                <button onClick={()=>setConfirm(e)} style={{background:"#fee2e2",border:"1px solid #fca5a5",borderRadius:6,color:T.red,padding:"4px 10px",fontSize:12,fontWeight:600}}>✕</button>
+              </div>
+            </div>
+          ))}
         </Card>
       </div>
     </div>
   );
 }
+
 
 /* ══════════════════════════════════════════════════════════════════════════════
    TAB: FILAMENTY
@@ -987,6 +1161,222 @@ function TabHistoria({transactions,filaments}) {
 }
 
 /* ── MOUNT ──────────────────────────────────────────────────────────────────── */
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   TAB: EXPORTY
+══════════════════════════════════════════════════════════════════════════════ */
+function TabExporty({filaments,transactions,stockMap,avgPriceMap,products}) {
+
+  // ── CSV export helpers ─────────────────────────────────────────────────────
+  const downloadCSV = (filename, rows, headers) => {
+    const escape = v => {
+      const s = String(v===null||v===undefined?"":v);
+      return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g,'""')}"` : s;
+    };
+    const csv = [headers, ...rows].map(r => r.map(escape).join(",")).join("\n");
+    const blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8;"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+  };
+
+  // ── PDF / Print helpers ────────────────────────────────────────────────────
+  const printHTML = (title, bodyHTML) => {
+    const w = window.open("","_blank","width=900,height=700");
+    w.document.write(`<!DOCTYPE html><html><head>
+      <meta charset="UTF-8"/>
+      <title>${title}</title>
+      <style>
+        *{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#0f172a;padding:28px}
+        h1{font-size:20px;font-weight:700;color:#0f2d52;margin-bottom:4px}
+        .sub{font-size:11px;color:#64748b;margin-bottom:18px}
+        table{width:100%;border-collapse:collapse;margin-top:10px}
+        th{background:#0f2d52;color:#fff;padding:8px 10px;text-align:left;font-size:11px;letter-spacing:.5px}
+        td{padding:7px 10px;border-bottom:1px solid #e2e8f0;font-size:12px}
+        tr:nth-child(even) td{background:#f8fafc}
+        .total{margin-top:16px;text-align:right;font-size:13px;font-weight:600;color:#2563eb}
+        .footer{margin-top:28px;font-size:10px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:10px}
+        @media print{body{padding:14px}.no-print{display:none}}
+      </style>
+    </head><body>
+      <div class="no-print" style="margin-bottom:16px">
+        <button onclick="window.print()" style="background:#2563eb;color:#fff;border:none;padding:8px 20px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600">🖨 Tlačiť / Uložiť ako PDF</button>
+        <button onclick="window.close()" style="background:#e2e8f0;color:#0f172a;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-size:13px;margin-left:8px">Zavrieť</button>
+      </div>
+      ${bodyHTML}
+      <div class="footer">Mission GAMES s.r.o. &nbsp;·&nbsp; Vygenerované: ${new Date().toLocaleString("sk-SK")}</div>
+    </body></html>`);
+    w.document.close();
+  };
+
+  // ── EXPORT: Príjemky CSV ───────────────────────────────────────────────────
+  const exportPrijemkyCSV = () => {
+    const rows = transactions.filter(t=>t.type==="prijem").map(t=>{
+      const f = filaments.find(x=>x.id===t.filamentId);
+      return [fmtDate(t.date), f?.name||"?", f?.filType||"", f?.manufacturer||"", t.qty, f?.unit||"g", t.pricePerUnit||0, t.totalPrice||0, t.invoiceNum||"", t.supplier||"", t.serialNum||"", t.note||""];
+    });
+    downloadCSV(`prijemky_${new Date().toISOString().slice(0,10)}.csv`, rows,
+      ["Dátum","Filament","Druh","Výrobca","Množstvo","Jednotka","Cena/jed.","Celková cena","Faktúra","Dodávateľ","LOT","Poznámka"]);
+  };
+
+  // ── EXPORT: Výdajky CSV ────────────────────────────────────────────────────
+  const exportVydajkyCSV = () => {
+    const rows = transactions.filter(t=>t.type==="vydaj").map(t=>{
+      const f = filaments.find(x=>x.id===t.filamentId);
+      return [fmtDate(t.date), f?.name||"?", f?.filType||"", f?.manufacturer||"", t.qty, f?.unit||"g", t.pricePerUnit||0, (t.qty*(t.pricePerUnit||0)).toFixed(2), t.productionRef?"Výroba":"Manuálna", t.note||""];
+    });
+    downloadCSV(`vydajky_${new Date().toISOString().slice(0,10)}.csv`, rows,
+      ["Dátum","Filament","Druh","Výrobca","Množstvo","Jednotka","Cena/jed.","Hodnota","Typ","Poznámka"]);
+  };
+
+  // ── EXPORT: Sklad CSV ──────────────────────────────────────────────────────
+  const exportSkladCSV = () => {
+    const rows = filaments.map(f=>{
+      const qty = stockMap[f.id]||0;
+      const avgP = avgPriceMap[f.id]||0;
+      return [f.name, f.filType||"", f.manufacturer||"", f.colorName||"", f.color||"", qty, f.unit||"g", fmt(avgP,4), fmt(qty*avgP,2), qty<=0?"Vyčerpané":f.minStock&&qty<f.minStock?"Nízky stav":"OK"];
+    });
+    downloadCSV(`stav_skladu_${new Date().toISOString().slice(0,10)}.csv`, rows,
+      ["Názov","Druh","Výrobca","Farba","HEX","Zostatok","Jednotka","Priem. cena","Hodnota","Stav"]);
+  };
+
+  // ── EXPORT: Všetky pohyby CSV ──────────────────────────────────────────────
+  const exportVsetkoCSV = () => {
+    const rows = transactions.map(t=>{
+      const f = filaments.find(x=>x.id===t.filamentId);
+      return [fmtDate(t.date), t.type==="prijem"?"Príjemka":"Výdajka", f?.name||"?", f?.filType||"", f?.manufacturer||"", t.qty, f?.unit||"g", t.pricePerUnit||0, (t.qty*(t.pricePerUnit||0)).toFixed(2), t.invoiceNum||"", t.supplier||"", t.serialNum||"", t.note||""];
+    });
+    downloadCSV(`vsetky_pohyby_${new Date().toISOString().slice(0,10)}.csv`, rows,
+      ["Dátum","Typ","Filament","Druh","Výrobca","Množstvo","Jednotka","Cena/jed.","Hodnota","Faktúra","Dodávateľ","LOT","Poznámka"]);
+  };
+
+  // ── PRINT: Príjemky ────────────────────────────────────────────────────────
+  const printPrijemky = () => {
+    const prijemky = transactions.filter(t=>t.type==="prijem");
+    const total = prijemky.reduce((s,t)=>s+(t.totalPrice||0),0);
+    const rows = prijemky.map(t=>{
+      const f = filaments.find(x=>x.id===t.filamentId);
+      return `<tr><td>${fmtDate(t.date)}</td><td>${f?.name||"?"}</td><td>${f?.filType||"—"}</td><td>${f?.manufacturer||"—"}</td><td>${t.qty} ${f?.unit||"g"}</td><td>${fmtE(t.pricePerUnit||0)}</td><td><b>${fmtE(t.totalPrice||0)}</b></td><td>${t.invoiceNum||"—"}</td><td>${t.supplier||"—"}</td></tr>`;
+    }).join("");
+    printHTML("Príjemky — Mission GAMES s.r.o.", `
+      <h1>Príjemky na sklad</h1>
+      <div class="sub">Celkový počet: ${prijemky.length} záznamov</div>
+      <table><thead><tr><th>Dátum</th><th>Filament</th><th>Druh</th><th>Výrobca</th><th>Množstvo</th><th>Cena/jed.</th><th>Celková cena</th><th>Faktúra</th><th>Dodávateľ</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="total">Celková hodnota príjemok: ${fmtE(total)}</div>`);
+  };
+
+  // ── PRINT: Výdajky ─────────────────────────────────────────────────────────
+  const printVydajky = () => {
+    const vydajky = transactions.filter(t=>t.type==="vydaj");
+    const total = vydajky.reduce((s,t)=>s+t.qty*(t.pricePerUnit||0),0);
+    const rows = vydajky.map(t=>{
+      const f = filaments.find(x=>x.id===t.filamentId);
+      return `<tr><td>${fmtDate(t.date)}</td><td>${f?.name||"?"}</td><td>${f?.filType||"—"}</td><td>${t.qty} ${f?.unit||"g"}</td><td>${fmtE(t.pricePerUnit||0)}</td><td><b>${fmtE(t.qty*(t.pricePerUnit||0))}</b></td><td>${t.productionRef?"Výroba":"Manuálna"}</td><td>${t.note||"—"}</td></tr>`;
+    }).join("");
+    printHTML("Výdajky — Mission GAMES s.r.o.", `
+      <h1>Výdajky zo skladu</h1>
+      <div class="sub">Celkový počet: ${vydajky.length} záznamov</div>
+      <table><thead><tr><th>Dátum</th><th>Filament</th><th>Druh</th><th>Množstvo</th><th>Cena/jed.</th><th>Hodnota</th><th>Typ</th><th>Poznámka</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="total">Celková vydaná hodnota: ${fmtE(total)}</div>`);
+  };
+
+  // ── PRINT: Stav skladu ─────────────────────────────────────────────────────
+  const printSklad = () => {
+    const totalVal = Object.entries(stockMap).reduce((s,[id,qty])=>s+qty*(avgPriceMap[id]||0),0);
+    const rows = filaments.map(f=>{
+      const qty=stockMap[f.id]||0;
+      const avgP=avgPriceMap[f.id]||0;
+      const val=qty*avgP;
+      const stav=qty<=0?"Vyčerpané":f.minStock&&qty<f.minStock?"Nízky stav":"OK";
+      const stavColor=qty<=0?"#dc2626":f.minStock&&qty<f.minStock?"#d97706":"#16a34a";
+      return `<tr><td>${f.name}</td><td>${f.filType||"—"}</td><td>${f.manufacturer||"—"}</td><td>${f.colorName||f.color||"—"}</td><td><b>${fmt(qty,2)} ${f.unit||"g"}</b></td><td>${avgP>0?fmtE(avgP):"—"}</td><td><b>${val>0?fmtE(val):"—"}</b></td><td style="color:${stavColor};font-weight:600">${stav}</td></tr>`;
+    }).join("");
+    printHTML("Stav skladu — Mission GAMES s.r.o.", `
+      <h1>Stav skladu</h1>
+      <div class="sub">Počet filamentov: ${filaments.length} · Celková hodnota: <b style="color:#2563eb">${fmtE(totalVal)}</b></div>
+      <table><thead><tr><th>Filament</th><th>Druh</th><th>Výrobca</th><th>Farba</th><th>Zostatok</th><th>Priem. cena</th><th>Hodnota</th><th>Stav</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="total">Celková hodnota skladu: ${fmtE(totalVal)}</div>`);
+  };
+
+  // ── UI ─────────────────────────────────────────────────────────────────────
+  const Section = ({title, icon, desc, children}) => (
+    <Card style={{marginBottom:18}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:16,paddingBottom:12,borderBottom:`1px solid ${T.border}`}}>
+        <div style={{fontSize:26}}>{icon}</div>
+        <div>
+          <div style={{fontWeight:700,fontSize:15,color:T.navy}}>{title}</div>
+          <div style={{fontSize:12,color:T.muted,marginTop:2}}>{desc}</div>
+        </div>
+      </div>
+      <div style={{display:"flex",flexWrap:"wrap",gap:10}}>{children}</div>
+    </Card>
+  );
+
+  const ExportBtn = ({onClick,icon,label,color=T.blue}) => (
+    <button onClick={onClick} style={{display:"flex",alignItems:"center",gap:8,padding:"10px 18px",background:`${color}10`,border:`1.5px solid ${color}33`,borderRadius:8,cursor:"pointer",fontFamily:"'Inter',sans-serif",color,fontWeight:600,fontSize:13,transition:"all .15s"}}>
+      <span style={{fontSize:16}}>{icon}</span>{label}
+    </button>
+  );
+
+  const prijemkyCount = transactions.filter(t=>t.type==="prijem").length;
+  const vydajkyCount  = transactions.filter(t=>t.type==="vydaj").length;
+  const totalSkladVal = Object.entries(stockMap).reduce((s,[id,qty])=>s+qty*(avgPriceMap[id]||0),0);
+
+  return (
+    <div style={{maxWidth:760}}>
+      <div style={{marginBottom:24}}>
+        <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>Exporty a tlač</div>
+        <div style={{fontSize:13,color:T.muted,marginTop:2}}>Stiahnite dáta ako CSV alebo vytlačte / uložte ako PDF</div>
+      </div>
+
+      {/* Info cards */}
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14,marginBottom:22}}>
+        {[
+          {label:"Príjemky",val:prijemkyCount,color:T.green,icon:"📥"},
+          {label:"Výdajky",val:vydajkyCount,color:T.red,icon:"📤"},
+          {label:"Hodnota skladu",val:fmtE(totalSkladVal),color:T.blue,icon:"💰"},
+        ].map(k=>(
+          <Card key={k.label} style={{padding:"14px 18px",display:"flex",alignItems:"center",gap:12}}>
+            <div style={{fontSize:24}}>{k.icon}</div>
+            <div>
+              <div style={{fontSize:18,fontWeight:700,color:k.color}}>{k.val}</div>
+              <div style={{fontSize:11,color:T.muted,fontWeight:600}}>{k.label}</div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Section title="Príjemky" icon="📥" desc={`${prijemkyCount} záznamov`}>
+        <ExportBtn onClick={printPrijemky}   icon="🖨" label="Tlačiť / PDF" color={T.navy}/>
+        <ExportBtn onClick={exportPrijemkyCSV} icon="📊" label="Export CSV" color={T.green}/>
+      </Section>
+
+      <Section title="Výdajky" icon="📤" desc={`${vydajkyCount} záznamov`}>
+        <ExportBtn onClick={printVydajky}    icon="🖨" label="Tlačiť / PDF" color={T.navy}/>
+        <ExportBtn onClick={exportVydajkyCSV} icon="📊" label="Export CSV" color={T.red}/>
+      </Section>
+
+      <Section title="Stav skladu" icon="📦" desc={`${filaments.length} filamentov · ${fmtE(totalSkladVal)}`}>
+        <ExportBtn onClick={printSklad}    icon="🖨" label="Tlačiť / PDF" color={T.navy}/>
+        <ExportBtn onClick={exportSkladCSV} icon="📊" label="Export CSV" color={T.blue}/>
+      </Section>
+
+      <Section title="Všetky pohyby" icon="📋" desc={`${transactions.length} záznamov celkom`}>
+        <ExportBtn onClick={exportVsetkoCSV} icon="📊" label="Export CSV (všetko)" color="#7c3aed"/>
+      </Section>
+
+      <Card style={{background:"#f0f9ff",borderColor:"#bae6fd"}}>
+        <div style={{fontSize:12,color:"#0369a1",lineHeight:1.7}}>
+          <b>💡 Ako uložiť ako PDF?</b><br/>
+          Klikni "Tlačiť / PDF" → otvorí sa okno s tlačou → vyber <b>Uložiť ako PDF</b> namiesto tlačiarne → hotovo.
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
 </script>
 </body>
