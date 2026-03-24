@@ -658,7 +658,16 @@ function TabPrijem({filaments,transactions,suppliers,addTransaction,updateTransa
         </div>
       </Card>
       <div style={{marginTop:24}}>
-        <Title>Príjemky ({recent.length})</Title>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+          <Title>Príjemky ({recent.length})</Title>
+          <button onClick={()=>{
+            const css="body{font-family:Arial,sans-serif;font-size:11px;padding:20px}h1{font-size:16px;color:#0f2d52;margin-bottom:10px}table{width:100%;border-collapse:collapse}th{background:#0f2d52;color:#fff;padding:6px 10px;font-size:10px;text-align:left}td{padding:5px 10px;border-bottom:1px solid #e2e8f0}tr:nth-child(even) td{background:#f8fafc}@media print{.np{display:none}}";
+            const rh=recent.map(t=>{const fx=filaments.find(x=>x.id===t.filamentId);return "<tr><td>"+fmtDate(t.date)+"</td><td><b>"+(fx?fx.name:"?")+"</b></td><td>"+(fx?fx.filType||"":"")+"</td><td>"+(fx?fx.manufacturer||"":"")+"</td><td style='text-align:right;color:#16a34a;font-weight:700'>+"+fmt(t.qty)+" "+(fx?fx.unit||"g":"g")+"</td><td style='text-align:right'>"+fmtE(t.pricePerUnit||0)+"</td><td style='text-align:right;color:#2563eb;font-weight:600'>"+fmtE(t.totalPrice||0)+"</td><td>"+(t.invoiceNum||"-")+"</td><td>"+(t.supplier||"")+"</td><td>"+(t.note||"")+"</td></tr>";}).join("");
+            const w=window.open("","_blank","width=1000,height=700");
+            w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"+css+"</style></head><body><div class='np' style='margin-bottom:12px'><button onclick='window.print()' style='background:#2563eb;color:#fff;border:none;padding:7px 16px;border-radius:5px;cursor:pointer'>Tlacit / PDF</button> <button onclick='window.close()' style='background:#e2e8f0;border:none;padding:7px 12px;border-radius:5px;cursor:pointer'>Zavriet</button></div><h1>Zoznam prijemok - Mission GAMES s.r.o.</h1><table><thead><tr><th>Datum</th><th>Filament</th><th>Druh</th><th>Vyrobca</th><th>Mnozstvo</th><th>Cena/jed</th><th>Celkova cena</th><th>Faktura</th><th>Dodavatel</th><th>Poznamka</th></tr></thead><tbody>"+rh+"</tbody></table><p style='font-size:9px;color:#94a3b8;margin-top:12px'>Vygenerovane: "+new Date().toLocaleString("sk-SK")+"</p></body></html>");
+            w.document.close();
+          }} style={{padding:"6px 14px",background:T.green,color:"#fff",border:"none",borderRadius:7,cursor:"pointer",fontSize:12,fontWeight:600}}>Tlacit zoznam</button>
+        </div>
         <Card>
           {recent.length===0&&<div style={{color:T.muted,textAlign:"center",padding:20,fontSize:13}}>Žiadne príjemky.</div>}
           {recent.map(t=>{
@@ -676,6 +685,27 @@ function TabPrijem({filaments,transactions,suppliers,addTransaction,updateTransa
                 </div>
                 <div style={{display:"flex",gap:8,alignItems:"center"}}>
                   {t.totalPrice>0&&<span style={{color:T.blue,fontWeight:600,fontSize:13}}>{fmtE(t.totalPrice)}</span>}
+                  <button onClick={()=>{
+                    const fx2=filaments.find(x=>x.id===t.filamentId);
+                    const css2="body{font-family:Arial,sans-serif;font-size:12px;padding:28px}h2{color:#0f2d52;font-size:18px;margin-bottom:4px}.lbl{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}.val{font-size:14px;font-weight:600;margin-bottom:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.total{background:#eff6ff;border-radius:8px;padding:14px;margin-top:16px;display:flex;justify-content:space-between;align-items:center}.foot{margin-top:28px;font-size:9px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:8px}@media print{.np{display:none}}";
+                    const body="<div class='np' style='margin-bottom:16px'><button onclick='window.print()' style='background:#2563eb;color:#fff;border:none;padding:7px 16px;border-radius:5px;cursor:pointer'>Tlacit</button> <button onclick='window.close()' style='background:#e2e8f0;border:none;padding:7px 12px;border-radius:5px;cursor:pointer'>Zavriet</button></div>"
+                      +"<h2>Prijemka na sklad</h2><p style='color:#64748b;font-size:11px;margin-bottom:16px'>Mission GAMES s.r.o.</p>"
+                      +"<div class='grid'>"
+                      +"<div><div class='lbl'>Filament</div><div class='val'>"+(fx2?fx2.name:"?")+"</div></div>"
+                      +"<div><div class='lbl'>Druh / Vyrobca</div><div class='val'>"+(fx2?fx2.filType||"":"")+((fx2&&fx2.filType&&fx2.manufacturer)?" / ":"")+( fx2?fx2.manufacturer||"":"")+"</div></div>"
+                      +"<div><div class='lbl'>Mnozstvo</div><div class='val' style='color:#16a34a'>+"+fmt(t.qty)+" "+(fx2?fx2.unit||"g":"g")+"</div></div>"
+                      +"<div><div class='lbl'>Cena za jednotku</div><div class='val'>"+fmtE(t.pricePerUnit||0)+"</div></div>"
+                      +"<div><div class='lbl'>Cislo faktury</div><div class='val'>"+(t.invoiceNum||"—")+"</div></div>"
+                      +"<div><div class='lbl'>Dodavatel</div><div class='val'>"+(t.supplier||"—")+"</div></div>"
+                      +"<div><div class='lbl'>LOT / Vyrobne cislo</div><div class='val'>"+(t.serialNum||"—")+"</div></div>"
+                      +"<div><div class='lbl'>Datum</div><div class='val'>"+fmtDate(t.date)+"</div></div>"
+                      +"</div>"
+                      +"<div class='total'><span style='font-weight:600;color:#0f2d52'>Celkova cena</span><span style='font-size:22px;font-weight:700;color:#2563eb'>"+fmtE(t.totalPrice||0)+"</span></div>"
+                      +(t.note?"<div style='margin-top:12px'><div class='lbl'>Poznamka</div><div>"+t.note+"</div></div>":"");
+                    const w=window.open("","_blank","width=700,height=600");
+                    w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"+css2+"</style></head><body>"+body+"<div class='foot'>Mission GAMES s.r.o. - Vygenerovane: "+new Date().toLocaleString("sk-SK")+"</div></body></html>");
+                    w.document.close();
+                  }} style={{background:"#eff6ff",border:"1px solid #bfdbfe",borderRadius:6,color:T.blue,padding:"4px 10px",fontSize:12,fontWeight:600,cursor:"pointer"}}>Tlac</button>
                   <Ghost onClick={()=>startEdit(t)} small>Upraviť</Ghost>
                   <button onClick={()=>setConfirm(t.id)} style={{background:"#fee2e2",border:"1px solid #fca5a5",borderRadius:6,color:T.red,padding:"4px 10px",fontSize:12,fontWeight:600}}>✕</button>
                 </div>
@@ -729,7 +759,7 @@ function TabVydaj({filaments,transactions,stockMap,avgPriceMap,addTransaction,up
     toast("Výdajka bola vymazaná.");
   };
 
-  const recent=transactions.filter(t=>t.type==="vydaj"&&!t.productionRef).slice(0,20);
+  const recent=transactions.filter(t=>t.type==="vydaj").slice(0,20);
   return (
     <div style={{maxWidth:720}}>
       {confirm&&(
@@ -781,23 +811,48 @@ function TabVydaj({filaments,transactions,stockMap,avgPriceMap,addTransaction,up
         </div>
       </Card>
       <div style={{marginTop:24}}>
-        <Title>Výdajky ({recent.length})</Title>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+          <Title>Výdajky ({recent.length})</Title>
+          <button onClick={()=>{
+            const css="body{font-family:Arial,sans-serif;font-size:11px;padding:20px}h1{font-size:16px;color:#0f2d52;margin-bottom:10px}table{width:100%;border-collapse:collapse}th{background:#0f2d52;color:#fff;padding:6px 10px;font-size:10px;text-align:left}td{padding:5px 10px;border-bottom:1px solid #e2e8f0}tr:nth-child(even) td{background:#f8fafc}@media print{.np{display:none}}";
+            const rh=recent.map(t=>{const fx=filaments.find(x=>x.id===t.filamentId);const val=Number(t.qty)*(Number(t.pricePerUnit)||0);return "<tr><td>"+fmtDate(t.date)+"</td><td><b>"+(fx?fx.name:"?")+"</b></td><td>"+(fx?fx.filType||"":"")+"</td><td style='text-align:right;color:#dc2626;font-weight:700'>-"+fmt(t.qty)+" "+(fx?fx.unit||"g":"g")+"</td><td style='text-align:right'>"+fmtE(t.pricePerUnit||0)+"</td><td style='text-align:right;color:#2563eb;font-weight:600'>"+fmtE(val)+"</td><td>"+(t.note||"-")+"</td></tr>";}).join("");
+            const w=window.open("","_blank","width=1000,height=700");
+            w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"+css+"</style></head><body><div class='np' style='margin-bottom:12px'><button onclick='window.print()' style='background:#2563eb;color:#fff;border:none;padding:7px 16px;border-radius:5px;cursor:pointer'>Tlacit / PDF</button> <button onclick='window.close()' style='background:#e2e8f0;border:none;padding:7px 12px;border-radius:5px;cursor:pointer'>Zavriet</button></div><h1>Zoznam vydajok - Mission GAMES s.r.o.</h1><table><thead><tr><th>Datum</th><th>Filament</th><th>Druh</th><th>Mnozstvo</th><th>Cena/jed</th><th>Hodnota</th><th>Poznamka</th></tr></thead><tbody>"+rh+"</tbody></table><p style='font-size:9px;color:#94a3b8;margin-top:12px'>Vygenerovane: "+new Date().toLocaleString("sk-SK")+"</p></body></html>");
+            w.document.close();
+          }} style={{padding:"6px 14px",background:T.red,color:"#fff",border:"none",borderRadius:7,cursor:"pointer",fontSize:12,fontWeight:600}}>Tlacit zoznam</button>
+        </div>
         <Card>
           {recent.length===0&&<div style={{color:T.muted,textAlign:"center",padding:20,fontSize:13}}>Žiadne výdajky.</div>}
           {recent.map(t=>{
             const fx=filaments.find(x=>x.id===t.filamentId);
+            const isProd=!!t.productionRef;
+            const isEd=editing===t.id;
+            const bg=isEd?"#fff7ed":isProd?"#faf5ff":"transparent";
+            const br=isEd||isProd?6:0;
+            const pl=isEd||isProd?8:0;
             return (
-              <div key={t.id} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${T.border}`,gap:10,background:editing===t.id?"#fff7ed":"transparent",borderRadius:editing===t.id?6:0,paddingLeft:editing===t.id?8:0}}>
+              <div key={t.id} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${T.border}`,gap:10,background:bg,borderRadius:br,paddingLeft:pl}}>
                 <div style={{flex:1}}>
                   <span style={{color:T.red,fontWeight:700}}>−{fmt(t.qty)} {fx?.unit||"g"}</span>
                   <span style={{color:T.text,marginLeft:8,fontWeight:500}}>{fx?.name||"?"}</span>
+                  {isProd&&<Badge color="#7c3aed">Výroba</Badge>}
                   {t.note&&<span style={{color:T.muted,marginLeft:8,fontSize:12}}>· {t.note}</span>}
                   <div style={{fontSize:11,color:T.mutedL,marginTop:2}}>{fmtDate(t.date)}</div>
                 </div>
                 <div style={{display:"flex",gap:8,alignItems:"center"}}>
                   {t.pricePerUnit>0&&<span style={{color:T.blue,fontWeight:600,fontSize:13}}>{fmtE(t.qty*t.pricePerUnit)}</span>}
-                  <Ghost onClick={()=>startEdit(t)} small>Upraviť</Ghost>
-                  <button onClick={()=>setConfirm(t.id)} style={{background:"#fee2e2",border:"1px solid #fca5a5",borderRadius:6,color:T.red,padding:"4px 10px",fontSize:12,fontWeight:600}}>✕</button>
+                  {!isProd&&<button onClick={()=>{
+                    const fx2=filaments.find(x=>x.id===t.filamentId);
+                    const val2=Number(t.qty)*(Number(t.pricePerUnit)||0);
+                    const css2="body{font-family:Arial,sans-serif;font-size:12px;padding:28px}h2{color:#0f2d52;font-size:18px;margin-bottom:4px}.lbl{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}.val{font-size:14px;font-weight:600;margin-bottom:14px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.total{background:#fef2f2;border-radius:8px;padding:14px;margin-top:16px;display:flex;justify-content:space-between;align-items:center}.foot{margin-top:28px;font-size:9px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:8px}@media print{.np{display:none}}";
+                    const body="<div class='np' style='margin-bottom:16px'><button onclick='window.print()' style='background:#2563eb;color:#fff;border:none;padding:7px 16px;border-radius:5px;cursor:pointer'>Tlacit</button> <button onclick='window.close()' style='background:#e2e8f0;border:none;padding:7px 12px;border-radius:5px;cursor:pointer'>Zavriet</button></div><h2>Vydajka zo skladu</h2><p style='color:#64748b;font-size:11px;margin-bottom:16px'>Mission GAMES s.r.o.</p><div class='grid'><div><div class='lbl'>Filament</div><div class='val'>"+(fx2?fx2.name:"?")+"</div></div><div><div class='lbl'>Druh</div><div class='val'>"+(fx2?fx2.filType||"":"")+"</div></div><div><div class='lbl'>Mnozstvo</div><div class='val' style='color:#dc2626'>-"+fmt(t.qty)+" "+(fx2?fx2.unit||"g":"g")+"</div></div><div><div class='lbl'>Cena/jed</div><div class='val'>"+fmtE(t.pricePerUnit||0)+"</div></div><div><div class='lbl'>Datum</div><div class='val'>"+fmtDate(t.date)+"</div></div><div><div class='lbl'>Poznamka</div><div class='val'>"+(t.note||"—")+"</div></div></div><div class='total'><span style='font-weight:600;color:#0f2d52'>Celkova hodnota</span><span style='font-size:22px;font-weight:700;color:#dc2626'>"+fmtE(val2)+"</span></div>";
+                    const w=window.open("","_blank","width=700,height=600");
+                    w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"+css2+"</style></head><body>"+body+"<div class='foot'>Mission GAMES s.r.o. - Vygenerovane: "+new Date().toLocaleString("sk-SK")+"</div></body></html>");
+                    w.document.close();
+                  }} style={{background:"#fef2f2",border:"1px solid #fca5a5",borderRadius:6,color:T.red,padding:"4px 10px",fontSize:12,fontWeight:600,cursor:"pointer"}}>Tlac</button>}
+                  {!isProd&&<Ghost onClick={()=>startEdit(t)} small>Upraviť</Ghost>}
+                  {!isProd&&<button onClick={()=>setConfirm(t.id)} style={{background:"#fee2e2",border:"1px solid #fca5a5",borderRadius:6,color:T.red,padding:"4px 10px",fontSize:12,fontWeight:600}}>✕</button>}
+                  {isProd&&<span style={{fontSize:11,color:"#7c3aed",fontStyle:"italic"}}>z výroby</span>}
                 </div>
               </div>
             );
@@ -1184,10 +1239,46 @@ function TabHistoria({transactions,filaments}) {
     const f=filaments.find(x=>x.id===t.filamentId);
     const s=search.toLowerCase();
     return(f?.name||"").toLowerCase().includes(s)||(t.note||"").toLowerCase().includes(s)||(t.invoiceNum||"").toLowerCase().includes(s)||(t.supplier||"").toLowerCase().includes(s)||(t.serialNum||"").toLowerCase().includes(s);
-  }).slice(0,200);
+  }).slice(0,500);
+
+  const doCSV=()=>{
+    const q=String.fromCharCode(34);
+    const esc=v=>{const sv=String(v==null?"":v);return(sv.indexOf(",")>-1||sv.indexOf(q)>-1)?q+sv.split(q).join(q+q)+q:sv;};
+    const hdr=["Datum","Typ","Filament","Mnozstvo","Cena/jed","Hodnota","Faktura","Dodavatel","LOT","Poznamka"].join(",");
+    const rows=filtered.map(t=>{
+      const fi=filaments.find(x=>x.id===t.filamentId);
+      const isIn=t.type==="prijem";
+      const val=Number(t.qty)*(Number(t.pricePerUnit)||0);
+      return [fmtDate(t.date),isIn?"Prijemka":"Vydajka",fi?fi.name:"?",(isIn?"+":"-")+fmt(t.qty)+" "+(fi?fi.unit||"g":"g"),t.pricePerUnit>0?fmt(t.pricePerUnit,4):"",val>0?fmt(val,2):"",t.invoiceNum||"",t.supplier||"",t.serialNum||"",t.note||""].map(esc).join(",");
+    });
+    const sep=String.fromCharCode(10);
+    const blob=new Blob([String.fromCharCode(65279)+hdr+sep+rows.join(sep)],{type:"text/csv;charset=utf-8;"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="pohyby_"+new Date().toISOString().slice(0,10)+".csv";a.click();
+  };
+
+  const doPrint=()=>{
+    const rh=filtered.map(t=>{
+      const fi=filaments.find(x=>x.id===t.filamentId);
+      const isIn=t.type==="prijem";
+      const val=Number(t.qty)*(Number(t.pricePerUnit)||0);
+      const tc=isIn?"#16a34a":"#dc2626";
+      return "<tr><td>"+fmtDate(t.date)+"</td><td><b style='color:"+tc+"'>"+(isIn?"Prijemka":"Vydajka")+"</b></td><td><b>"+(fi?fi.name:"?")+"</b></td><td style='color:"+tc+";text-align:right'>"+(isIn?"+":"-")+fmt(t.qty)+" "+(fi?fi.unit||"g":"g")+"</td><td style='text-align:right'>"+(t.pricePerUnit>0?fmtE(t.pricePerUnit):"-")+"</td><td style='text-align:right;color:#2563eb;font-weight:600'>"+(val>0?fmtE(val):"-")+"</td><td>"+(t.invoiceNum||"-")+"</td><td>"+(t.supplier||"")+(t.note?" "+t.note:"")+"</td></tr>";
+    }).join("");
+    const css="body{font-family:Arial,sans-serif;font-size:11px;padding:20px}h1{font-size:16px;color:#0f2d52;margin-bottom:10px}table{width:100%;border-collapse:collapse}th{background:#0f2d52;color:#fff;padding:6px 10px;font-size:10px;text-align:left}td{padding:5px 10px;border-bottom:1px solid #e2e8f0}tr:nth-child(even) td{background:#f8fafc}@media print{.np{display:none}}";
+    const w=window.open("","_blank","width=1000,height=700");
+    w.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><style>"+css+"</style></head><body><div class='np' style='margin-bottom:12px'><button onclick='window.print()' style='background:#2563eb;color:#fff;border:none;padding:7px 16px;border-radius:5px;cursor:pointer'>Tlacit</button> <button onclick='window.close()' style='background:#e2e8f0;border:none;padding:7px 12px;border-radius:5px;cursor:pointer'>Zavriet</button></div><h1>Pohyby skladu - Mission GAMES</h1><table><thead><tr><th>Datum</th><th>Typ</th><th>Filament</th><th>Mnozstvo</th><th>Cena/jed</th><th>Hodnota</th><th>Faktura</th><th>Poznamka</th></tr></thead><tbody>"+rh+"</tbody></table><p style='font-size:9px;color:#94a3b8;margin-top:12px'>Vygenerovane: "+new Date().toLocaleString("sk-SK")+"</p></body></html>");
+    w.document.close();
+  };
+
   return (
     <div>
-      <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif",marginBottom:20}}>História pohybov</div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20,flexWrap:"wrap",gap:10}}>
+        <div style={{fontSize:22,fontWeight:700,color:T.navy,fontFamily:"'Syne',sans-serif"}}>Pohyby skladu</div>
+        <div style={{display:"flex",gap:8}}>
+          <button onClick={doPrint} style={{padding:"9px 16px",background:T.navy,color:"#fff",border:"none",borderRadius:8,cursor:"pointer",fontSize:13,fontWeight:600}}>Tlacit / PDF</button>
+          <button onClick={doCSV} style={{padding:"9px 16px",background:T.green,color:"#fff",border:"none",borderRadius:8,cursor:"pointer",fontSize:13,fontWeight:600}}>Export CSV</button>
+        </div>
+      </div>
       <div style={{display:"flex",gap:10,marginBottom:16,alignItems:"flex-end",flexWrap:"wrap"}}>
         {[["all","Všetko"],["prijem","Príjemky"],["vydaj","Výdajky"]].map(([v,l])=>(
           <button key={v} onClick={()=>setFilter(v)} style={{padding:"8px 16px",border:`2px solid ${filter===v?T.blue:T.border}`,borderRadius:8,background:filter===v?T.blue:"#fff",color:filter===v?"#fff":T.muted,fontSize:12,fontWeight:600,fontFamily:"'Inter',sans-serif"}}>
